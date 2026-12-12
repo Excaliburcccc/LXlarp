@@ -1,6 +1,5 @@
-# LarpCity Neo's launcher (apps/launcher): LarpNeo.exe, a window over what the package's own launchers do.
-# It goes into the package's folder beside bin\ and is never needed: series-x.cmd, series-s.cmd and
-# bin\launch.ps1 work without it.
+# LXlarp++ launcher (apps/launcher): LXlarp.exe, a window over what the package's own launchers do.
+# It lives next to bin\ and handles both interactive and command-line launches.
 #
 # - The same for every flavor: it links nothing of the runtime or the GPU layer, and knows the package's
 #   flavor from the package's files.
@@ -13,7 +12,7 @@
 #
 # Tests (tests/launcher), all without a window and without the game:
 #   launcher_unit     the plain parts, the files, the start of a stand-in for larp.exe, the pages' layout
-#   launcher_parity   LarpNeo.exe --play against launch.ps1's own lines, variable by variable
+#   launcher_parity   LXlarp.exe --play against launch.ps1's own lines, variable by variable
 #   launcher_render   every page drawn into PNG files (in memory; no window is made)
 
 if(WIN32 AND MSVC)
@@ -26,7 +25,7 @@ if(WIN32 AND MSVC)
   add_executable(larp_launcher WIN32 apps/launcher/main.cpp apps/launcher/render_test.cpp ${larp_launcher_parts}
     apps/launcher/LarpNeo.manifest)
   set_target_properties(larp_launcher PROPERTIES
-    OUTPUT_NAME "LarpNeo"
+    OUTPUT_NAME "LXlarp"
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
   target_compile_definitions(larp_launcher PRIVATE UNICODE _UNICODE)
   target_link_libraries(larp_launcher PRIVATE ${larp_launcher_libs})

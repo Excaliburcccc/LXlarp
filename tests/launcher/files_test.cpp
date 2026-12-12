@@ -384,6 +384,25 @@ TEST(launcher_finds_the_crash_file_of_the_run) {
   CHECK(fine->exit_code == 0 && fine->crash_file.empty());
 }
 
+TEST(launcher_standalone_uses_native_title_without_a_script) {
+  const test::Folder folder("standalone");
+  const Path root = folder.path() / L"LXlarp";
+  make_package(root);
+  test::put(root / L"BUILD.txt", "Build: lxlarp-0.2.0\n");
+  test::put(root / L"bin" / L"package.txt", "lxlarp-0.2.0\n");
+  test::put(root / L"bin" / L"standalone.txt", "1\n");
+  test::put(folder.path() / L"the game \u00E9" / L"game_scarlett_master.exe", "");
+  App app(root, {});
+  for (int i = 0; i < 2; ++i) {
+    app.load();
+    REQUIRE(app.s.title.has_value());
+    CHECK(app.s.title->program == L"game_scarlett_master.exe");
+    CHECK(app.s.title->skip_intro == L"-skipToIIS");
+    CHECK(app.plan().has_value());
+    if (i == 0) DeleteFileW((root / L"bin" / L"launch.ps1").c_str());
+  }
+}
+
 TEST(launcher_refuses_to_start_what_the_script_would_not) {
   const test::Folder folder("refuse");
   const Path root = folder.path() / L"LarpNeo";

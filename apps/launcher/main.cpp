@@ -1,12 +1,10 @@
-// LarpCity Neo's launcher (LarpNeo.exe, in the package's folder beside bin\): a window over what the
-// package's own launchers do. It is never needed: series-x.cmd, series-s.cmd and bin\launch.ps1 work
-// without it, and it starts larp.exe exactly as they do (launch.h).
+// LXlarp++ desktop and command-line launcher.
 //
-//   LarpNeo.exe                      the window
-//   LarpNeo.exe --play [--series-x|--series-s] [--input auto|gamepad|kbm] [--intro|--no-intro]
+//   LXlarp.exe                      the window
+//   LXlarp.exe --play [--series-x|--series-s] [--input auto|gamepad|kbm] [--intro|--no-intro]
 //                                    no window: starts the game with the Play page's choices (or the ones
 //                                    named), waits, and ends with larp.exe's exit code (2: not started)
-//   LarpNeo.exe --render-test <dir>  no window: draws every page into PNG files (render_test.cpp)
+//   LXlarp.exe --render-test <dir>  no window: draws every page into PNG files (render_test.cpp)
 //   --root <dir>                     the package's folder, instead of the program's own (for the tests)
 //
 // No network unless "Check for a new Neo test" is pressed; no administrator rights unless the NVIDIA shader
@@ -34,7 +32,7 @@ namespace larp::launcher {
 namespace {
 
 constexpr UINT kCall = WM_APP + 1;
-constexpr wchar_t kClass[] = L"LarpNeoLauncher";
+constexpr wchar_t kClass[] = L"LXlarpLauncher";
 
 ui::Theme system_theme() {
   HIGHCONTRASTW contrast{};
@@ -359,7 +357,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     if (end) {
       result = static_cast<int>(end->exit_code);
     } else {
-      std::fprintf(stderr, "LarpNeo: the game was not started: %s\n", end.error().c_str());
+      std::fprintf(stderr, "LXlarp: the game was not started: %s\n", end.error().c_str());
       result = 2;
     }
   } else {

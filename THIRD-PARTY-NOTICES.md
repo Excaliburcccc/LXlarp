@@ -83,6 +83,10 @@ Vendored by LarpCity and compiled into its GPU layer. MIT, `Copyright (c) 2019-2
 
 The bridge crate `ffi/larp-gpu-ffi` and LarpCity's crates depend on crates from crates.io (the `windows` crates, `zlib-rs`, `tracing`, `thiserror` and others). The exact versions are in `third_party/larp/Cargo.lock`; each crate's licence text ships in its package (`cargo fetch` puts them in the local registry). They are under MIT, Apache-2.0, Zlib or BSD licences, all compatible with GPL-3.0-or-later.
 
-## Shipped beside `larp.exe` in the release zips, not part of this source
+## Standalone Windows package
 
-The release zips carry, unchanged from the regular LarpCity packages, the Microsoft Visual C++ runtime DLLs, the Microsoft DirectX 12 Agility SDK runtime (`bin\D3D12`), NVIDIA DLSS libraries (`bin\dlss`) and AMD FidelityFX libraries (`bin\fsr`). They are separate works under their vendors' own redistribution terms and are loaded at run time.
+The LXlarp++ native package links the MSVC runtime statically. It includes SDL 3.4.0 with its zlib notice in `licenses/SDL3.txt` and unmodified AMD FidelityFX 2.4.0 binaries with their terms in `licenses/FidelityFX.md`. These components retain their own licenses.
+
+The replacement shaders are built with DXC from [LarpCity's GPL-3.0-or-later sources](https://github.com/larpcity/larp/tree/06c7b8573e2062678a3f8ee3e463ee9abffc2d48/shaders) using the [matching build script](https://github.com/larpcity/larp/blob/06c7b8573e2062678a3f8ee3e463ee9abffc2d48/apps/larp/build.rs).
+
+Microsoft Direct3D Agility and NVIDIA DLSS are optional separate downloads. The setup script installs their terms under `licenses/`. The runtime manifest records the vendor URLs and checksums.
