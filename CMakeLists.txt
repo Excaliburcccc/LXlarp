@@ -665,6 +665,7 @@ if(LARP_TESTS)
     tests/unit/core/platform_test.cpp
     tests/unit/core/log_test.cpp
     tests/unit/core/config_test.cpp
+    tests/unit/core/switch_test.cpp
     tests/unit/core/flat_map_test.cpp
     tests/unit/core/hier_bitset_test.cpp
     tests/unit/core/interval_map_test.cpp
@@ -854,6 +855,8 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/gpu/slfg_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/tablefill_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/sparse_test.cpp)
+  # Windows only: placement.h's parsers are implemented in placement_win.cpp.
+  target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/hle/placement_test.cpp>)
   target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/gpu/sparse_install_test.cpp>)
   target_sources(larp_unit PRIVATE tests/unit/gpu/titleviews_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/watch_test.cpp $<$<PLATFORM_ID:Windows>:tests/unit/gpu/watch_install_test.cpp>)
