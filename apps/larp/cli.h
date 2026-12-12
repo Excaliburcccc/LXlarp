@@ -45,6 +45,7 @@ enum class Command : u8 {
   NvProfile,
   Inspect,
   Census,
+  LibExports,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
   NotPorted,  // a command of the Rust the C++ build does not have yet
@@ -59,6 +60,15 @@ struct CensusArgs {
   bool missing = false;
 
   friend bool operator==(const CensusArgs&, const CensusArgs&) = default;
+};
+
+// `larp lib-exports <LIB> [--list]`
+struct LibExportsArgs {
+  std::string lib;
+  // List every export, not just per-DLL counts.
+  bool list = false;
+
+  friend bool operator==(const LibExportsArgs&, const LibExportsArgs&) = default;
 };
 
 // `larp nv-profile`: without an option, the shader heap's size as the driver
@@ -101,6 +111,7 @@ struct Cli {
   NvProfileArgs nv_profile;
   InspectArgs inspect;
   CensusArgs census;
+  LibExportsArgs lib_exports;
   // For NotPorted: the command as written.
   std::string name;
 };
