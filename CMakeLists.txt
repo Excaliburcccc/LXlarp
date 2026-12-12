@@ -536,6 +536,7 @@ larp_library(larp_hle
   src/hle/modules/gameinput/playstation.cpp
   src/hle/modules/gameinput/bound_keys.cpp
   src/hle/modules/gameinput/touchpad.cpp
+  $<$<PLATFORM_ID:Windows>:src/hle/modules/gameinput/haptics_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/mapmouse_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/mousehook_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/vehicle_win.cpp>
@@ -602,9 +603,11 @@ if(WIN32)
   target_sources(larp PRIVATE apps/larp/shader_info.cpp)
   # Startup RAM speed advisor (advisor.rs).
   target_sources(larp PRIVATE apps/larp/advisor.cpp)
+  # `larp translate` (translate.rs).
+  target_sources(larp PRIVATE apps/larp/translate.cpp)
   # `larp zip-logs` (ziplogs.rs).
-  target_sources(larp PRIVATE apps/larp/ziplogs.cpp)
-  target_link_libraries(larp PRIVATE setupapi)
+  target_sources(larp PRIVATE apps/larp/ziplogs.cpp apps/larp/hud_virtual.cpp)
+  target_link_libraries(larp PRIVATE setupapi Zydis)
   # The build's name in the log's `larp build` line (the Rust's LARP_BUILD): -DLARP_BUILD=<name>, else
   # `cpp-<commit>` of the checkout when it was configured (build.ps1 configures at every build), else `dev`.
   # A release also names itself for people: its title ("Test 2") comes after the edition's name in the window
@@ -908,6 +911,10 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/hle/sound_class_test.cpp)
   # emit/buffer_tests.rs: typed buffer accesses, on the CPU and on the host GPU and WARP.
   target_sources(larp_unit PRIVATE tests/unit/shader/emit_buffer_test.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/apps/translate_test.cpp apps/larp/translate.cpp)
+  # Windows only: haptics.h is implemented in haptics_win.cpp.
+  target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/hle/gameinput_haptics_test.cpp>)
+  target_sources(larp_unit PRIVATE tests/unit/apps/hud_virtual_test.cpp apps/larp/hud_virtual.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/slotfree_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_install_test.cpp)
