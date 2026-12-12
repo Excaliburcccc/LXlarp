@@ -23,6 +23,7 @@
 
 #include "check.h"
 #include "larp/core/hash.h"
+#include "larp/gpu/mesh_pair.h"
 #include "larp/gpu/device.h"
 #include "larp/gpu/pipeline_parts.h"
 #include "larp/gpu/pipeline_state.h"
@@ -310,6 +311,22 @@ TEST(gpu_pipeline_queue_takes_the_asked_for_first) {
   detail::forget_shared();
 }
 
+TEST(gpu_table_cbv_plan_and_root_budget) {
+  pl::Translated t;
+  t.host.table_cbvs.push_back({3, 8, 64, 0});
+  t.host.user_data.push_back({55, 3, static_cast<shader::RootType>(shader::resource::kUserTableBias), 8});
+  const auto plan = pl::Plan::of(t);
+  CHECK(plan.lists && plan.tables.size() == 1 && plan.tables.front().slot == 3);
+  t.host.root_cbvs = {1, 2};
+  t.host.root_srvs = {gpu::kSlotTables};
+  t.host.root_uavs = {3};
+  CHECK(pl::root_dwords(t.host, nullptr) == 64);
+  t.host.table_cbvs.push_back({4, 0, 8, 0});
+  CHECK(pl::root_dwords(t.host, nullptr) == 66);
+  t.host.user_data.front().index = 56;
+  CHECK(pl::root_dwords(t.host, nullptr) == 70);
+}
+
 TEST(gpu_shader_cache_entries_round_trip) {
   gpu::HostShader s;
   s.stage = shader::HwStage::Ps;
@@ -329,12 +346,14 @@ TEST(gpu_shader_cache_entries_round_trip) {
   s.half_views.emplace_back(u8{5}, 77u);
   s.half_accesses = 3;
   s.constant_reads.push_back({2, 4, 6, 8});
+  s.table_cbvs.push_back({2, 4, 6, 8});
   s.slot_views.emplace_back(u8{6}, 99u);
   const std::vector<u8> bytes = sc::detail::encode(s);
   CHECK(std::memcmp(bytes.data(), "VSH1", 4) == 0 && bytes[4] == 5);
   const auto back = sc::detail::decode(bytes);
   REQUIRE(back.has_value());
   CHECK(sc::detail::encode(*back) == bytes);
+  CHECK(back->table_cbvs == s.table_cbvs);
   CHECK(back->stage == s.stage && back->dxil == s.dxil && back->user_data.size() == 2);
   CHECK(static_cast<u32>(back->user_data[0].root) == 3 && static_cast<u32>(back->user_data[1].root) == 9);
   CHECK(back->static_samplers[0].mip_lod_bias == -0.5f && back->root_uavs == s.root_uavs);
@@ -379,7 +398,7 @@ TEST(gpu_shader_cache_is_in_front_of_the_translator) {
   // One that does not translate: the translator's words, and nothing kept.
   const auto bad = sc::host_shader(container(0x0300'0000));
   REQUIRE(!bad.has_value());
-  CHECK(bad.error() == "converter shader.dxil v2: no such program");
+  CHECK(bad.error() == "converter shader.dxil v" + std::to_string(sc::kVersion) + ": no such program");
   CHECK(!sc::host_shader(container(0x0300'0000)).has_value() && g_translations == 8);
 }
 
@@ -1807,6 +1826,12 @@ TEST(gpu_pipeline_make_queue_lanes_and_makers) {
     CHECK(!d::boost_maker_in(*p, locks, marks, raise) && raised.size() == 1);
   }
   {
+    CHECK(d::can_defer_warmup(false, false, false, 1, false));
+    CHECK(!d::can_defer_warmup(false, false, false, 0, false));
+    CHECK(!d::can_defer_warmup(false, false, false, 1, true));
+    CHECK(!d::can_defer_warmup(true, false, false, 1, false));
+    CHECK(!d::can_defer_warmup(false, true, false, 1, false));
+    CHECK(!d::can_defer_warmup(false, false, true, 1, false));
     // A pipeline the manifest passes over is made if a draw asks meanwhile.
     using Made = std::optional<int>;
     const auto never = []() -> std::pair<Made, bool> {
@@ -1864,210 +1889,231 @@ TEST(gpu_pipeline_make_queue_lanes_and_makers) {
   }
 }
 
-// ---- Upstream #3740 (make.rs): two pipeline workers in play ----
-
-TEST(gpu_pipeline_in_play_the_extra_workers_leave_only_after_the_render_phases) {
-  namespace d = pl::make::detail;
-  CHECK(d::in_play_workers_for(1) == 1 && d::in_play_workers_for(2) == 2 && d::in_play_workers_for(9) == 2);
-  // With LARP_PRELOAD_THREADS=high the in-play count is capped all the same.
-  CHECK(d::in_play_workers_for(12) == 2 && d::in_play_workers_for(24) == 2);
-  // While holding: all stay.
-  CHECK(!d::leaves_for_phase(11, 9, 2, true, false) && !d::leaves_for_phase(11, 9, 2, true, true));
-  // During the world's load: 0 to 8 stay, 9 on leave.
-  CHECK(!d::leaves_for_phase(2, 9, 2, false, false) && !d::leaves_for_phase(8, 9, 2, false, false));
-  CHECK(d::leaves_for_phase(9, 9, 2, false, false));
-  // In play: only 0 and 1 stay.
-  CHECK(!d::leaves_for_phase(0, 9, 2, false, true) && !d::leaves_for_phase(1, 9, 2, false, true));
-  CHECK(d::leaves_for_phase(2, 9, 2, false, true) && d::leaves_for_phase(8, 9, 2, false, true));
-}
-
-TEST(gpu_pipeline_sleeping_extra_workers_leave_at_the_phase_change_with_no_work) {
-  namespace d = pl::make::detail;
-  std::mutex mu;
-  std::condition_variable available;
-  std::deque<u32> queue;
-  std::atomic<bool> phases_done{false}, stop_all{false};
-  std::atomic<usize> entered{0};
-  std::mutex retired_mu;
-  std::vector<usize> retired;
-  std::atomic<bool> claimed_any{false};
-  std::vector<std::thread> workers;
-  for (usize idx = 0; idx < 6; ++idx) {
-    workers.emplace_back([&, idx] {
-      entered.fetch_add(1);
-      const std::optional<u32> claimed = d::wait_or_retire(
-          mu, available,
-          [&] {
-            return stop_all.load(std::memory_order_acquire) ||
-                   d::leaves_for_phase(idx, 6, 2, false, phases_done.load(std::memory_order_acquire));
-          },
-          [&]() -> std::optional<u32> {
-            if (queue.empty()) return std::nullopt;
-            const u32 v = queue.front();
-            queue.pop_front();
-            return v;
-          });
-      if (claimed) claimed_any = true;
-      if (idx >= 2) {
-        const std::lock_guard g(retired_mu);
-        retired.push_back(idx);
-      }
-    });
-  }
-  while (entered.load() < 6) std::this_thread::yield();
-  std::this_thread::sleep_for(std::chrono::milliseconds(30));
-  // The phase changes with no work queued after it: workers 2 to 5 wake and leave.
-  d::publish_phase_flag(mu, available, phases_done, true);
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-  for (;;) {
-    usize n;
-    {
-      const std::lock_guard g(retired_mu);
-      n = retired.size();
-    }
-    if (n == 4 || std::chrono::steady_clock::now() >= deadline) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-  }
-  d::publish_phase_flag(mu, available, stop_all, true);
-  for (std::thread& t : workers) t.join();
-  std::sort(retired.begin(), retired.end());
-  CHECK((retired == std::vector<usize>{2, 3, 4, 5}));
-  CHECK(!claimed_any.load());
-}
-
-TEST(gpu_pipeline_workers_in_play_cap_is_off_unless_one_or_on) {
-  namespace d = pl::make::detail;
-  for (const std::string_view on : {"1", "on", "ON", " On\r\n", "\t1 "}) CHECK(d::parse_workers_in_play_cap(on));
-  for (const std::string_view off : {"", "0", "off", "yes", "true", "2", "o n", "11"})
-    CHECK(!d::parse_workers_in_play_cap(off));
-  CHECK(!d::parse_workers_in_play_cap(std::nullopt));
-}
-
-// Upstream's hold_release_retires_hold_only_workers_so_notify_one_never_strands_work: at the hold's release the
-// hold-only workers (3 to 5 of steady 3) leave at once, so a single item told with notify_one afterwards is claimed by a
-// steady worker, never taken by a leaving one and left in the queue.
-TEST(gpu_pipeline_hold_release_retires_hold_only_workers_so_notify_one_never_strands_work) {
-  namespace d = pl::make::detail;
-  std::mutex mu;
-  std::condition_variable available;
-  std::deque<u32> queue;
-  std::atomic<bool> holding{true}, stop_all{false};
-  std::atomic<usize> entered{0};
-  std::mutex log_mu;
-  std::vector<usize> retired;
-  std::vector<std::pair<usize, u32>> claimed;
-  std::vector<std::thread> workers;
-  for (usize idx = 0; idx < 6; ++idx) {
-    workers.emplace_back([&, idx] {
-      entered.fetch_add(1);
-      for (;;) {
-        const std::optional<u32> item = d::wait_or_retire(
-            mu, available,
-            [&] {
-              return stop_all.load(std::memory_order_acquire) ||
-                     d::leaves_for_phase(idx, 3, 2, holding.load(std::memory_order_acquire), false);
-            },
-            [&]() -> std::optional<u32> {
-              if (queue.empty()) return std::nullopt;
-              const u32 v = queue.front();
-              queue.pop_front();
-              return v;
-            });
-        if (!item) break;
-        const std::lock_guard g(log_mu);
-        claimed.emplace_back(idx, *item);
-      }
-      if (idx >= 3) {
-        const std::lock_guard g(log_mu);
-        retired.push_back(idx);
-      }
-    });
-  }
-  while (entered.load() < 6) std::this_thread::yield();
-  std::this_thread::sleep_for(std::chrono::milliseconds(30));
-  d::publish_phase_flag(mu, available, holding, false);
-  const auto wait_for = [&](auto done) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    for (;;) {
-      {
-        const std::lock_guard g(log_mu);
-        if (done()) return true;
-      }
-      if (std::chrono::steady_clock::now() >= deadline) return false;
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-  };
-  CHECK(wait_for([&] { return retired.size() == 3; }));
-  {
-    const std::lock_guard g(mu);
-    queue.push_back(42);
-    available.notify_one();
-  }
-  CHECK(wait_for([&] { return claimed.size() == 1; }));
-  d::publish_phase_flag(mu, available, stop_all, true);
-  for (std::thread& t : workers) t.join();
-  std::sort(retired.begin(), retired.end());
-  CHECK((retired == std::vector<usize>{3, 4, 5}));
-  REQUIRE(claimed.size() == 1);
-  CHECK(claimed[0].first < 3 && claimed[0].second == 42u);
-}
-
-TEST(gpu_pipeline_a_burst_after_the_phase_change_goes_to_the_in_play_workers_only) {
-  namespace d = pl::make::detail;
-  std::mutex mu;
-  std::condition_variable available;
-  std::deque<u32> queue;
-  std::atomic<bool> phases_done{false}, stop_all{false};
-  std::atomic<usize> entered{0};
-  std::mutex claims_mu;
-  std::vector<std::pair<usize, u32>> claims;
-  std::vector<std::thread> workers;
-  for (usize idx = 0; idx < 6; ++idx) {
-    workers.emplace_back([&, idx] {
-      entered.fetch_add(1);
-      for (;;) {
-        const std::optional<u32> item = d::wait_or_retire(
-            mu, available,
-            [&] {
-              return stop_all.load(std::memory_order_acquire) ||
-                     d::leaves_for_phase(idx, 6, 2, false, phases_done.load(std::memory_order_acquire));
-            },
-            [&]() -> std::optional<u32> {
-              if (queue.empty()) return std::nullopt;
-              const u32 v = queue.front();
-              queue.pop_front();
-              return v;
-            });
-        if (!item) return;
-        const std::lock_guard g(claims_mu);
-        claims.emplace_back(idx, *item);
-      }
-    });
-  }
-  while (entered.load() < 6) std::this_thread::yield();
-  std::this_thread::sleep_for(std::chrono::milliseconds(30));
-  // The phase changes, then a burst comes, one item at a time as the queue wakes one worker for each.
-  d::publish_phase_flag(mu, available, phases_done, true);
-  for (u32 i = 0; i < 32; ++i) {
-    {
-      const std::lock_guard g(mu);
-      queue.push_back(i);
-    }
-    available.notify_one();
-  }
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-  for (;;) {
-    usize n;
-    {
-      const std::lock_guard g(claims_mu);
-      n = claims.size();
-    }
-    if (n == 32 || std::chrono::steady_clock::now() >= deadline) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-  }
-  d::publish_phase_flag(mu, available, stop_all, true);
-  for (std::thread& t : workers) t.join();
-  CHECK(claims.size() == 32);
-  CHECK(std::ranges::all_of(claims, [](const auto& c) { return c.first < 2; }));
-}
-
+// ---- Upstream #3740 (make.rs): two pipeline workers in play ----
+
+TEST(gpu_pipeline_in_play_the_extra_workers_leave_only_after_the_render_phases) {
+  namespace d = pl::make::detail;
+  CHECK(d::in_play_workers_for(1) == 1 && d::in_play_workers_for(2) == 2 && d::in_play_workers_for(9) == 2);
+  // With LARP_PRELOAD_THREADS=high the in-play count is capped all the same.
+  CHECK(d::in_play_workers_for(12) == 2 && d::in_play_workers_for(24) == 2);
+  // While holding: all stay.
+  CHECK(!d::leaves_for_phase(11, 9, 2, true, false) && !d::leaves_for_phase(11, 9, 2, true, true));
+  // During the world's load: 0 to 8 stay, 9 on leave.
+  CHECK(!d::leaves_for_phase(2, 9, 2, false, false) && !d::leaves_for_phase(8, 9, 2, false, false));
+  CHECK(d::leaves_for_phase(9, 9, 2, false, false));
+  // In play: only 0 and 1 stay.
+  CHECK(!d::leaves_for_phase(0, 9, 2, false, true) && !d::leaves_for_phase(1, 9, 2, false, true));
+  CHECK(d::leaves_for_phase(2, 9, 2, false, true) && d::leaves_for_phase(8, 9, 2, false, true));
+}
+
+TEST(gpu_pipeline_sleeping_extra_workers_leave_at_the_phase_change_with_no_work) {
+  namespace d = pl::make::detail;
+  std::mutex mu;
+  std::condition_variable available;
+  std::deque<u32> queue;
+  std::atomic<bool> phases_done{false}, stop_all{false};
+  std::atomic<usize> entered{0};
+  std::mutex retired_mu;
+  std::vector<usize> retired;
+  std::atomic<bool> claimed_any{false};
+  std::vector<std::thread> workers;
+  for (usize idx = 0; idx < 6; ++idx) {
+    workers.emplace_back([&, idx] {
+      entered.fetch_add(1);
+      const std::optional<u32> claimed = d::wait_or_retire(
+          mu, available,
+          [&] {
+            return stop_all.load(std::memory_order_acquire) ||
+                   d::leaves_for_phase(idx, 6, 2, false, phases_done.load(std::memory_order_acquire));
+          },
+          [&]() -> std::optional<u32> {
+            if (queue.empty()) return std::nullopt;
+            const u32 v = queue.front();
+            queue.pop_front();
+            return v;
+          });
+      if (claimed) claimed_any = true;
+      if (idx >= 2) {
+        const std::lock_guard g(retired_mu);
+        retired.push_back(idx);
+      }
+    });
+  }
+  while (entered.load() < 6) std::this_thread::yield();
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+  // The phase changes with no work queued after it: workers 2 to 5 wake and leave.
+  d::publish_phase_flag(mu, available, phases_done, true);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  for (;;) {
+    usize n;
+    {
+      const std::lock_guard g(retired_mu);
+      n = retired.size();
+    }
+    if (n == 4 || std::chrono::steady_clock::now() >= deadline) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  d::publish_phase_flag(mu, available, stop_all, true);
+  for (std::thread& t : workers) t.join();
+  std::sort(retired.begin(), retired.end());
+  CHECK((retired == std::vector<usize>{2, 3, 4, 5}));
+  CHECK(!claimed_any.load());
+}
+
+TEST(gpu_pipeline_workers_in_play_cap_is_off_unless_one_or_on) {
+  namespace d = pl::make::detail;
+  for (const std::string_view on : {"1", "on", "ON", " On\r\n", "\t1 "}) CHECK(d::parse_workers_in_play_cap(on));
+  for (const std::string_view off : {"", "0", "off", "yes", "true", "2", "o n", "11"})
+    CHECK(!d::parse_workers_in_play_cap(off));
+  CHECK(!d::parse_workers_in_play_cap(std::nullopt));
+}
+
+// Upstream's hold_release_retires_hold_only_workers_so_notify_one_never_strands_work: at the hold's release the
+// hold-only workers (3 to 5 of steady 3) leave at once, so a single item told with notify_one afterwards is claimed by a
+// steady worker, never taken by a leaving one and left in the queue.
+TEST(gpu_pipeline_hold_release_retires_hold_only_workers_so_notify_one_never_strands_work) {
+  namespace d = pl::make::detail;
+  std::mutex mu;
+  std::condition_variable available;
+  std::deque<u32> queue;
+  std::atomic<bool> holding{true}, stop_all{false};
+  std::atomic<usize> entered{0};
+  std::mutex log_mu;
+  std::vector<usize> retired;
+  std::vector<std::pair<usize, u32>> claimed;
+  std::vector<std::thread> workers;
+  for (usize idx = 0; idx < 6; ++idx) {
+    workers.emplace_back([&, idx] {
+      entered.fetch_add(1);
+      for (;;) {
+        const std::optional<u32> item = d::wait_or_retire(
+            mu, available,
+            [&] {
+              return stop_all.load(std::memory_order_acquire) ||
+                     d::leaves_for_phase(idx, 3, 2, holding.load(std::memory_order_acquire), false);
+            },
+            [&]() -> std::optional<u32> {
+              if (queue.empty()) return std::nullopt;
+              const u32 v = queue.front();
+              queue.pop_front();
+              return v;
+            });
+        if (!item) break;
+        const std::lock_guard g(log_mu);
+        claimed.emplace_back(idx, *item);
+      }
+      if (idx >= 3) {
+        const std::lock_guard g(log_mu);
+        retired.push_back(idx);
+      }
+    });
+  }
+  while (entered.load() < 6) std::this_thread::yield();
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+  d::publish_phase_flag(mu, available, holding, false);
+  const auto wait_for = [&](auto done) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (;;) {
+      {
+        const std::lock_guard g(log_mu);
+        if (done()) return true;
+      }
+      if (std::chrono::steady_clock::now() >= deadline) return false;
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  };
+  CHECK(wait_for([&] { return retired.size() == 3; }));
+  {
+    const std::lock_guard g(mu);
+    queue.push_back(42);
+    available.notify_one();
+  }
+  CHECK(wait_for([&] { return claimed.size() == 1; }));
+  d::publish_phase_flag(mu, available, stop_all, true);
+  for (std::thread& t : workers) t.join();
+  std::sort(retired.begin(), retired.end());
+  CHECK((retired == std::vector<usize>{3, 4, 5}));
+  REQUIRE(claimed.size() == 1);
+  CHECK(claimed[0].first < 3 && claimed[0].second == 42u);
+}
+
+TEST(gpu_pipeline_a_burst_after_the_phase_change_goes_to_the_in_play_workers_only) {
+  namespace d = pl::make::detail;
+  std::mutex mu;
+  std::condition_variable available;
+  std::deque<u32> queue;
+  std::atomic<bool> phases_done{false}, stop_all{false};
+  std::atomic<usize> entered{0};
+  std::mutex claims_mu;
+  std::vector<std::pair<usize, u32>> claims;
+  std::vector<std::thread> workers;
+  for (usize idx = 0; idx < 6; ++idx) {
+    workers.emplace_back([&, idx] {
+      entered.fetch_add(1);
+      for (;;) {
+        const std::optional<u32> item = d::wait_or_retire(
+            mu, available,
+            [&] {
+              return stop_all.load(std::memory_order_acquire) ||
+                     d::leaves_for_phase(idx, 6, 2, false, phases_done.load(std::memory_order_acquire));
+            },
+            [&]() -> std::optional<u32> {
+              if (queue.empty()) return std::nullopt;
+              const u32 v = queue.front();
+              queue.pop_front();
+              return v;
+            });
+        if (!item) return;
+        const std::lock_guard g(claims_mu);
+        claims.emplace_back(idx, *item);
+      }
+    });
+  }
+  while (entered.load() < 6) std::this_thread::yield();
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+  // The phase changes, then a burst comes, one item at a time as the queue wakes one worker for each.
+  d::publish_phase_flag(mu, available, phases_done, true);
+  for (u32 i = 0; i < 32; ++i) {
+    {
+      const std::lock_guard g(mu);
+      queue.push_back(i);
+    }
+    available.notify_one();
+  }
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  for (;;) {
+    usize n;
+    {
+      const std::lock_guard g(claims_mu);
+      n = claims.size();
+    }
+    if (n == 32 || std::chrono::steady_clock::now() >= deadline) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  d::publish_phase_flag(mu, available, stop_all, true);
+  for (std::thread& t : workers) t.join();
+  CHECK(claims.size() == 32);
+  CHECK(std::ranges::all_of(claims, [](const auto& c) { return c.first < 2; }));
+}
+
+TEST(mesh_pair_requires_both_exact_sources_and_intact_outputs) {
+  using namespace larp;
+  namespace pair = larp::gpu::mesh_pair;
+  std::array<u8, 32> a{'D','X','B','C'};
+  a[24] = 32;
+  auto b = a;
+  b[8] = 1;
+  const auto key = pair::identity(a, b);
+  auto packed = pair::encode(key, b, a);
+  auto decoded = pair::decode(packed, key);
+  REQUIRE(decoded);
+  CHECK(std::ranges::equal((*decoded)[0], b));
+  CHECK(std::ranges::equal((*decoded)[1], a));
+  CHECK(!pair::decode(packed, pair::identity(b, a)));
+  for (usize n = 0; n < packed.size(); ++n)
+    CHECK(!pair::decode(std::span(packed).first(n), key));
+  packed[48] ^= 1;
+  CHECK(!pair::decode(packed, key));
+  b[24] = 30;
+  CHECK(!pair::decode(pair::encode(key, b, a), key));
+}
