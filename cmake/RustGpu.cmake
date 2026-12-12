@@ -42,11 +42,8 @@
 
 include(${CMAKE_CURRENT_LIST_DIR}/RustPatches.cmake)
 
-option(LARP_RUST_GPU "larp.exe runs titles on the Rust larp-gpu (ffi/larp-gpu-ffi) behind the runtime's tables" ON)
-# Both GPU layers in one larp.exe (design/PROGRESS.md, host-21): with LARP_CPP_GPU the start picks one, once, by
-# LARP_GPU (cpp or rust; rust when unset). OFF while the C++ layer is not complete: the program is then the Rust
-# layer's alone, and LARP_GPU=cpp is said to be ignored. The Rust layer is linked either way (the fallback, the
-# Opus decoder, the XMem heap).
+option(LARP_RUST_GPU "Link the Rust runtime bridge and GPU library" ON)
+# The C++ renderer takes precedence whenever compiled in. A linked bridge still provides runtime services.
 option(LARP_CPP_GPU "larp.exe runs titles on the C++ larp_gpu only (the AMD flavor: the Rust layer until it has a C++ one)" ON)
 set(LARP_RUST_TOOLCHAIN "1.98.1" CACHE STRING "rustup toolchain for ffi/larp-gpu-ffi")
 set(LARP_RUST_JOBS "4" CACHE STRING "cargo jobs for ffi/larp-gpu-ffi")

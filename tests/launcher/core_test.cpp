@@ -598,6 +598,27 @@ TEST(launcher_releases_from_a_saved_answer) {
   CHECK(is_newer((*list)[3], "neo-t3") == Newer::Unknown);
 }
 
+TEST(launcher_fork_versions_compare_numerically_within_the_fork) {
+  Release old, latest, neo;
+  old.tag = "lxlarp-0.9.99";
+  latest.tag = "lxlarp-0.10.0";
+  neo.tag = "neo-t999";
+  const auto picked = newest_release({neo, latest, old});
+  REQUIRE(picked.has_value());
+  CHECK(picked->tag == latest.tag);
+  CHECK(is_newer(latest, old.tag) == Newer::Yes);
+  CHECK(is_newer(latest, latest.tag) == Newer::No);
+  CHECK(is_newer(latest, "lxlarp-1.0.0") == Newer::No);
+  CHECK(is_newer(latest, neo.tag) == Newer::Unknown);
+  CHECK(is_newer(neo, latest.tag) == Newer::Unknown);
+  for (auto tag : {"lxlarp-1.2", "lxlarp-1.2.", "lxlarp-1.02.3", "lxlarp-1.2.3-rc", "lxlarp-1000000.0.0"}) {
+    Release invalid;
+    invalid.tag = tag;
+    CHECK(is_newer(invalid, old.tag) == Newer::Unknown);
+    CHECK(newest_release({invalid, old})->tag == old.tag);
+  }
+}
+
 TEST(launcher_releases_refuse_what_is_no_list) {
   CHECK(!parse_releases("").has_value());
   CHECK(!parse_releases("<html>rate limited</html>").has_value());

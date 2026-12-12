@@ -14,11 +14,11 @@ LarpCity is a GPL compatibility layer that runs an Xbox Series title natively on
 - The tree starts from LarpCity Neo Test 6 (`neo-t6`, commit `40744ef`) with its full history. Each later LarpCity Neo snapshot is merged in from the `upstream` remote.
 - On top of that it carries the community pull requests merged here, each one reviewed and built by CI.
 - The program calls itself `LXlarp++` (window title, `--version`, the first lines of `play.log`, the launcher), so a log always shows which one ran.
-- The sections below are LarpCity Neo's own description. "Neo" in them means this code base, which LXlarp++ shares.
+- See [release checks and packaging](design/RELEASE.md) for the LXlarp++ developer overlay.
 
 ## What Neo is
 
-The regular LarpCity is a Rust program. Neo is its rewrite in C++23, published while the rewrite is under way. `larp.exe` in Neo is a hybrid:
+The regular LarpCity is a Rust program. Neo is its rewrite in C++23, published while the rewrite is under way. The Windows renderer depends on the build configuration.
 
 | Part | In Neo | Where |
 |---|---|---|
@@ -28,19 +28,19 @@ The regular LarpCity is a Rust program. Neo is its rewrite in C++23, published w
 | File formats: textures, audio, compressed data | **C++** | `src/formats` |
 | The hooks into the title and its per-build tables | **C++** | `apps/larp`, `src/game` |
 | Reading `settings.ini` and `controls.ini` | **C++** | `src/hle` |
-| **The GPU layer**: device, queues, resources, descriptors, pipelines, presentation, DLSS/FSR, the F9 panel | **Rust** (the released LarpCity code) | `third_party/larp`, crate `larp-gpu` |
-| **The shader translator** and the shader and pipeline caches | **Rust** (the released LarpCity code) | `third_party/larp`, crates `larp-shader`, `larp-pipeline` |
+| GPU, shader translation and caches | C++ by default on NVIDIA, Rust on AMD | `src/gpu`, `src/shader`, `src/pipeline` or the Rust bridge |
 | Opus audio decoding | **C++** (`libopus`, `third_party/opus`) | `src/formats/opus.cpp` |
-| C++ ports of the GPU layer and the shader translator | C++, built and unit-tested, **not used when the title runs** yet | `src/gpu`, `src/shader` |
 
-The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https://github.com/larpcity/larp/commit/06c7b8573e2062678a3f8ee3e463ee9abffc2d48) (the commit `v1.2.6-rc.2` is built from). It is a git submodule of this repository (`third_party/larp`), compiled to a static library through the small bridge crate `ffi/larp-gpu-ffi` and linked into `larp.exe`. Parts move from Rust to C++ one at a time; `design/HYBRID.md` describes the bridge and how a part moves.
+With `LARP_CPP_GPU=ON`, the executable selects the C++ renderer even if Rust is linked. See [the build matrix](design/HYBRID.md) for runtime selection.
+
+For the standard Rust-linked build, the Rust code is the source of the regular LarpCity at commit [`06c7b857`](https://github.com/larpcity/larp/commit/06c7b8573e2062678a3f8ee3e463ee9abffc2d48) (the commit `v1.2.6-rc.2` is built from). It is a git submodule of this repository (`third_party/larp`), compiled to a static library through the small bridge crate `ffi/larp-gpu-ffi` and linked into `larp.exe`. Parts move from Rust to C++ one at a time; `design/HYBRID.md` describes the bridge and how a part moves.
 
 ## How Neo differs from the regular builds (1.2.x)
 
 | | LarpCity Neo | Regular LarpCity (1.2.x) |
 |---|---|---|
 | Repository | [`larpcity/larpcity-neo`](https://github.com/larpcity/larpcity-neo) (LXlarp++ follows it) | [`larpcity/larp`](https://github.com/larpcity/larp) |
-| Language | C++23, with the Rust GPU and shader layer inside | Rust |
+| Language | C++23, with an optional Rust bridge | Rust |
 | Maturity | experimental test builds, pre-release only | the supported builds; Latest release |
 | Platforms | Windows NVIDIA and AMD (two builds; the AMD one has the GPU and shader code of `v1.2.4-amd`) | Windows NVIDIA, Windows AMD, Linux |
 | Install folder | `LarpNeo\` | `Larp\` |
@@ -48,17 +48,15 @@ The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https
 | First lines of `play.log` | `larp build neo-t<N> (<commit>)` (Test N) and `LarpCity Neo is the C++ edition, separate from the regular LarpCity 1.2.x builds` | a `larp build v1.2.x` line |
 | Default folders when started by hand | `%LOCALAPPDATA%\larp-neo\{cache,data}` | `%LOCALAPPDATA%\larp\{cache,data}` |
 | Shader and pipeline cache | its own folder, `LarpNeo\cache`. Since Test 3 it is not the regular builds' (Neo carries shader fixes merged in larp after v1.2.6-rc.2); a test whose notes say "Shader cache impact: FULL" rebuilds it at the first start, the others can reuse the cache of the test before (copy its `cache` folder) | |
-| Tool commands | `zip-logs`, `nv-profile` and `inspect`; not yet `translate`, `census`, `lib-exports`, `shader-info` | yes |
+| Tool commands | `zip-logs`, `nv-profile`, `inspect`, `census`, `lib-exports`, `shader-info` and `translate` | yes |
 | F10 settings menu in the game | the classic panel, English only; its Controls tab does not write `controls.ini` yet | yes |
 | Mods loader, trainer | the mods loader; no trainer yet | yes |
-| Languages | English | many |
+| Languages | 11 bundled catalogs via `--lang` and `LARP_LANGUAGE`, English fallback | many |
 | Controllers | XInput; PlayStation pads through SDL3 (no trigger rumble, adaptive triggers or light bar) | XInput, native DualSense |
-
-Because the GPU and shader code is the released one, the picture is meant to be the same as v1.2.6-rc.2 (the AMD build: as `v1.2.4-amd`), with the fixes Neo carries from later larp (`patches/rust`, such as v1.3.0's fix of the bumper flicker with DLSS frame generation). Everything around it is new code.
 
 ## Using a build
 
-LXlarp++ has no release yet. Until it does, build it yourself (below) or use [LarpCity Neo's releases](https://github.com/larpcity/larpcity-neo/releases). The package layout is LarpCity Neo's, including the `LarpNeo\` folder, `README-NEO.txt` and the launch scripts.
+The [LXlarp++ releases page](https://github.com/leixner/LXlarp/releases) hosts experimental builds. The 0.1.0 Windows NVIDIA overlay requires the [Neo Test 8 FULL runtime](https://github.com/larpcity/larpcity-neo/releases/tag/neo-t8). Extract that runtime into a new folder, then extract the overlay into the same folder and allow its `LarpNeo` directory to merge with the existing one. Keep your original installation and saves separate. Use a fresh cache. Run `configure.cmd` inside `LarpNeo`, then start `LarpNeo.exe`. The overlay contains no game files.
 
 ## Building
 
@@ -93,8 +91,8 @@ ctest --test-dir ..\larpcity-neo-build\msvc-release --output-on-failure
   ```
 
   `design/HYBRID.md` has what the AMD build does differently.
-- A test release names itself: `-DNEO_RELEASE=ON` gives the log line `larp build neo-t<N> (<commit>)` and the window title `LXlarp++ · Test <N>`, N being `NEO_TEST` in `CMakeLists.txt` (`-DNEO_TEST=<N>` for another). `-DLARP_BUILD=<name>` and `"-DLARP_BUILD_TITLE=<text>"` name a build by hand. Without any of them a build calls itself `cpp-<commit>`.
-- `-DLARP_RUST_GPU=OFF` builds a pure C++ `larp.exe` with no Rust at all. It does not run the title yet: the C++ GPU layer is not finished.
+- For a fork release configure with `-DLXLARP_RELEASE=ON` to read [VERSION](VERSION). Legacy Neo naming remains available separately. `-DNEO_RELEASE=ON` gives the log line `larp build neo-t<N> (<commit>)` and the window title `LXlarp++ · Test <N>`, N being `NEO_TEST` in `CMakeLists.txt` (`-DNEO_TEST=<N>` for another). `-DLARP_BUILD=<name>` and `"-DLARP_BUILD_TITLE=<text>"` name a build by hand. Without any of them a build calls itself `cpp-<commit>`.
+- `-DLARP_RUST_GPU=OFF` builds a pure C++ `larp.exe` with no Rust at all. Keep `LARP_CPP_GPU=ON` for the native renderer.
 - `-DLARP_RUST_SRC=pinned` is for the development tree only: it needs the reference snapshot `ref/src`, which is not in this repository.
 - `build.ps1` does configure, build and unit tests for a machine whose `vcvars64.bat` does not find the Windows SDK.
 - To run what you built, put `larp.exe` into `LarpNeo\bin\` of a release zip: the D3D12 Agility runtime (`bin\D3D12\`), the DLSS and FSR DLLs and the launch scripts come from there.
