@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "larp/gpu/host_adapter.h"
+#include "larp/gpu/queues.h"
 
 namespace larp::gpu::host {
 
@@ -111,6 +112,7 @@ void set_create_calls(const CreateCalls& calls) noexcept {
   take(m.rtv_size, calls.rtv_size);
   take(m.factory4, calls.factory4);
   take(m.adapter_by_luid, calls.adapter_by_luid);
+  take(m.adapter_found, calls.adapter_found);
   take(m.pipeline_identity, calls.pipeline_identity);
   take(m.set_windows_identity, calls.set_windows_identity);
   take(m.require_shader_caps, calls.require_shader_caps);
@@ -256,6 +258,7 @@ std::expected<std::unique_ptr<Host>, WinError> create() {
       factory.p = nullptr;
     }
   }  // The factory goes here, as the Rust's closure drops it.
+  if (c.adapter_found != nullptr) c.adapter_found(adapter.p);
   if (native) c.set_windows_identity(adapter.p == nullptr ? nullptr : c.pipeline_identity(adapter.p, pix));
   say(Level::Info, "host device: D3D12 device made");
   auto host = std::make_unique<Host>();
@@ -284,6 +287,16 @@ Host* initialized(HostCell& cell) noexcept {
 }
 
 Host* host_if_initialized() noexcept { return initialized(host_cell()); }
+
+std::mutex& graphics_queue_lock() noexcept {
+  static std::mutex lock;
+  return lock;
+}
+
+bool is_graphics_queue(const void* queue) noexcept {
+  const Host* const h = host_if_initialized();
+  return h != nullptr && queue != nullptr && h->queues[queues::kGraphics] == queue;
+}
 
 Host* host() {
   HostCell& cell = host_cell();

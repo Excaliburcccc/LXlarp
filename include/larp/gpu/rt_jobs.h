@@ -146,6 +146,25 @@ template <class Items>
   return &items[cursor++].second;
 }
 
+// What copied barriers ahead of CopyRaytracingAccelerationStructure and the
+// positions' copy that goes with it, each once (upstream larp #5484): always
+// the source; the destination where it is another buffer (a reused
+// destination's earlier reads and writes on the list); the positions' pool
+// where the positions are copied.
+template <class T>
+[[nodiscard]] constexpr std::pair<std::array<T, 3>, usize> pre_copy_uav_targets(T from, T dest,
+                                                                                const std::optional<T>& pool) {
+  std::array<T, 3> out{from, from, from};
+  usize len = 1;
+  if (!(dest == from)) out[len++] = dest;
+  if (pool) {
+    bool seen = false;
+    for (usize i = 0; i < len; ++i) seen = seen || out[i] == *pool;
+    if (!seen) out[len++] = *pool;
+  }
+  return {out, len};
+}
+
 // ---- calls ----
 
 struct JobCalls {
@@ -175,6 +194,8 @@ struct JobCalls {
   void (*dispatch)(const list::HostList* list, u32 x, u32 y, u32 z) = nullptr;
   // HostList::noted_barrier, keep(resource), hold of two ranges, scratch(len) (none: no upload memory).
   void (*noted_barrier)(const list::HostList* list) = nullptr;
+  // HostList::note_rt_write (upstream #5507): the list writes ray-tracing structures or the positions' pool.
+  void (*note_rt_write)(const list::HostList* list) = nullptr;
   void (*keep)(const list::HostList* list, const HostRef& resource) = nullptr;
   void (*hold_ranges)(const list::HostList* list, std::array<std::shared_ptr<Range>, 2> ranges) = nullptr;
   std::optional<std::pair<u64, u8*>> (*scratch)(const list::HostList* list, u64 len) = nullptr;

@@ -13,6 +13,7 @@
 #include <optional>
 #include <source_location>
 #include <string_view>
+#include <utility>
 
 #include "larp/core/base.h"
 #include "larp/gpu/host_device.h"
@@ -45,7 +46,7 @@ enum class DebugInterface : u8 { Debug, Dred };
 struct CreateCalls {
   // crate::pipeline::prepare_host (unset: pipeline::prepare_host).
   void (*prepare_host)() = nullptr;
-  // crate::pix::load, pix::capturing, pix::mark_attached (unset: nothing, false, nothing).
+  // crate::pix::load, pix::capturing, pix::mark_attached (unset: pix_module.h's).
   void (*pix_load)() = nullptr;
   bool (*pix_capturing)() = nullptr;
   void (*pix_mark_attached)() = nullptr;
@@ -91,8 +92,11 @@ struct CreateCalls {
   // CreateDXGIFactory2::<IDXGIFactory4>(0); its EnumAdapterByLuid::<IDXGIAdapter3>.
   i32 (*factory4)(void** out) = nullptr;
   i32 (*adapter_by_luid)(void* factory, Luid luid, void** out) = nullptr;
+  // Told the host's adapter once it is found (an IDXGIAdapter3; null: none), before the identity: emit's
+  // set_host_nvidia. Unset: nothing.
+  void (*adapter_found)(void* adapter) = nullptr;
   // host.rs's windows_pipeline_identity (null: none) and pipeline::blobs' set_windows_identity (null: None); unset:
-  // none and nothing until pipeline/blobs' identity is ported.
+  // none and nothing (switch_create_hooks_win.cpp fills them).
   WindowsIdentity* (*pipeline_identity)(void* adapter, bool pix) = nullptr;
   void (*set_windows_identity)(WindowsIdentity* identity) = nullptr;
   // What host() runs on a device made: require_shader_caps(device, on_wine()) and require_ray_queries(device,
@@ -265,7 +269,26 @@ void fill_host_hooks();
 // of those tables is kept. Nothing of the running program calls it yet (host-21's install will).
 void fill_buffer_hooks();
 
+// Upstream larp #5673 (#4785, #2568): a leaf lock around the host's own work
+// on its graphics queue (ExecuteCommandLists, Signal, UpdateTileMappings) and
+// swap-chain Present, so frame generation's pacer thread and the title's
+// submission thread never use the queue at the same time (a race that crashes
+// inside NVIDIA's driver). Held only around the calls, never while recording.
+// The host's own submissions, waits and signals (host.rs's submit, queue_wait), when
+// they are ported, take it for the graphics queue too.
+[[nodiscard]] std::mutex& graphics_queue_lock() noexcept;
+// Whether `queue` is the made host's graphics queue.
+[[nodiscard]] bool is_graphics_queue(const void* queue) noexcept;
+
 namespace detail {
+// Runs `f`, holding `lock` when `graphics` (other queues are not serialized).
+template <class F>
+decltype(auto) with_graphics_lock_for(std::mutex& lock, bool graphics, F&& f) {
+  if (!graphics) return std::forward<F>(f)();
+  const std::lock_guard<std::mutex> hold(lock);
+  return std::forward<F>(f)();
+}
+
 // Empties the cell, giving back its host (tests and the refdiff; the Rust's OnceLock is never emptied).
 [[nodiscard]] std::unique_ptr<Host> reset_host_cell() noexcept;
 }  // namespace detail

@@ -95,6 +95,8 @@ struct ShowCalls {
   std::optional<usize> (*program)(u64 hash) = nullptr;
   // HostList::keep(resource), defer_host(work).
   void (*keep)(const list::HostList* list, const HostRef& resource) = nullptr;
+  // HostList::note_rt_read (upstream #5507): the list's work reads ray-tracing structures.
+  void (*note_rt_read)(const list::HostList* list) = nullptr;
   void (*defer_host)(const list::HostList* list, std::move_only_function<void()> work) = nullptr;
   // The host device's CreateShaderResourceView of a structure view of `gpu` at the CPU handle `at`; false: no host.
   bool (*make_view)(u64 gpu, usize at) = nullptr;

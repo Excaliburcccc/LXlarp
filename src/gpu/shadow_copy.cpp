@@ -207,6 +207,13 @@ void set_wide_hooks(const WideHooks& hooks) noexcept {
   g_stall_doing.store(hooks.stall_doing, std::memory_order_release);
 }
 
+WideHooks wide_hooks() noexcept {
+  WideHooks h;
+  h.frame_thread = g_frame_thread.load(std::memory_order_acquire);
+  h.stall_doing = g_stall_doing.load(std::memory_order_acquire);
+  return h;
+}
+
 void wide_behind() noexcept { t_wide_behind = true; }
 
 void wide_run(std::vector<Job> jobs) { wide(std::move(jobs)); }
@@ -1004,20 +1011,13 @@ std::array<u64, 10> card_stats() {
   return out;
 }
 
-void card_joined(const ShadowRef& copy) {
-  std::lock_guard guard(g_carded_lock);
-  g_carded.push_back(copy);
-}
+void card_joined(const ShadowRef& copy) { detail::note_carded_in(g_carded_lock, g_carded, copy); }
 
 std::vector<std::pair<ShadowRef, std::vector<Range>>> card_dirty(u64 sent_as) {
-  std::vector<std::pair<ShadowRef, std::vector<Range>>> out;
-  std::lock_guard guard(g_carded_lock);
   const u64 fetched = g_relay_fetched.load(std::memory_order_acquire);
-  std::erase_if(g_carded, [&](const std::weak_ptr<Shadow>& weak) {
-    ShadowRef copy = weak.lock();
-    if (!copy) return true;
+  return detail::card_dirty_from(g_carded_lock, g_carded, [&](Shadow& copy) {
     std::vector<Range> ranges;
-    if (Card* c = copy->card.get()) {
+    if (Card* c = copy.card.get()) {
       std::lock_guard d(c->dirty_lock);
       ranges = std::move(c->dirty);
       c->dirty.clear();
@@ -1025,10 +1025,8 @@ std::vector<std::pair<ShadowRef, std::vector<Range>>> card_dirty(u64 sent_as) {
       std::erase_if(c->sent, [&](const auto& t) { return std::get<2>(t) <= fetched; });
       for (const auto& [a, b] : ranges) c->sent.emplace_back(a, b, sent_as);
     }
-    if (!ranges.empty()) out.emplace_back(std::move(copy), joined(std::move(ranges)));
-    return false;
+    return ranges;
   });
-  return out;
 }
 
 void preparing(u64 number) noexcept { g_prepared.store(number, kRelaxed); }

@@ -44,9 +44,52 @@ enum class Command : u8 {
   ZipLogs,
   NvProfile,
   Inspect,
+  Census,
+  LibExports,
+  ShaderInfo,
+  Translate,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
-  NotPorted,  // a command of the Rust the C++ build does not have yet
+};
+
+// `larp census [--strict] [--missing] [PATHS]...`
+struct CensusArgs {
+  std::vector<std::string> paths;
+  // Do not count host pass-through as covered.
+  bool strict = false;
+  // List every missing `dll!function`, most used first.
+  bool missing = false;
+
+  friend bool operator==(const CensusArgs&, const CensusArgs&) = default;
+};
+
+// `larp lib-exports <LIB> [--list]`
+struct LibExportsArgs {
+  std::string lib;
+  // List every export, not just per-DLL counts.
+  bool list = false;
+
+  friend bool operator==(const LibExportsArgs&, const LibExportsArgs&) = default;
+};
+
+// `larp shader-info [--verbose] [--disasm] [PATHS]...`
+struct ShaderInfoArgs {
+  std::vector<std::string> paths;
+  bool verbose = false;
+  bool disasm = false;
+
+  friend bool operator==(const ShaderInfoArgs&, const ShaderInfoArgs&) = default;
+};
+
+// `larp translate [--validate] [--pipelines] [--list] [--jobs <N>] [PATHS]...`
+struct TranslateArgs {
+  std::vector<std::string> paths;
+  bool validate = false;
+  bool pipelines = false;
+  bool list = false;
+  std::optional<usize> jobs;
+
+  friend bool operator==(const TranslateArgs&, const TranslateArgs&) = default;
 };
 
 // `larp nv-profile`: without an option, the shader heap's size as the driver
@@ -88,8 +131,10 @@ struct Cli {
   RunArgs run;
   NvProfileArgs nv_profile;
   InspectArgs inspect;
-  // For NotPorted: the command as written.
-  std::string name;
+  CensusArgs census;
+  LibExportsArgs lib_exports;
+  ShaderInfoArgs shader_info;
+  TranslateArgs translate;
 };
 
 // `args` without the program name. The error is the text to print.

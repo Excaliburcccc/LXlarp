@@ -15,10 +15,15 @@
 
 #include <windows.h>
 
-#ifdef LARP_RUST_GPU
+#ifdef LARP_GPU_LAYER
 #include "agility.h"
 #endif
+#include "census.h"
+#include "advisor.h"
 #include "cli.h"
+#include "lib_exports.h"
+#include "shader_info.h"
+#include "translate.h"
 #include "edition.h"
 #include "graphics_mode.h"
 #include "host_name.h"
@@ -109,7 +114,7 @@ int wmain(int argc, wchar_t** argv) {
   app::neo::read_switch_file();
   // The graphics mode (graphics_mode.h): `default`, which is unset too, does nothing.
   app::gfxmode::apply_at_start();
-#ifdef LARP_RUST_GPU
+#ifdef LARP_GPU_LAYER
   // Before anything loads Direct3D 12 (agility.h).
   app::choose_agility();
 #endif
@@ -136,11 +141,6 @@ int wmain(int argc, wchar_t** argv) {
       std::printf("%s %s - larp 0.1.0 (C++)\n%s\n", std::string(app::edition::kName).c_str(),
                   app::edition::build().c_str(), std::string(app::edition::kNote).c_str());
       break;
-    case app::Command::NotPorted:
-      std::fprintf(stderr, "error: the command '%s' is not in the C++ build yet (use the Rust larp)\n",
-                   cli->name.c_str());
-      code = 2;
-      break;
     case app::Command::Config:
       code = show_config();
       break;
@@ -152,6 +152,18 @@ int wmain(int argc, wchar_t** argv) {
       break;
     case app::Command::Inspect:
       code = app::inspect::run(cli->inspect);
+      break;
+    case app::Command::Census:
+      code = app::census::run(cli->census);
+      break;
+    case app::Command::LibExports:
+      code = app::lib_exports::run(cli->lib_exports);
+      break;
+    case app::Command::ShaderInfo:
+      code = app::shader_info::run(cli->shader_info);
+      break;
+    case app::Command::Translate:
+      code = app::translate::run(cli->translate);
       break;
     case app::Command::Run: {
       // As main.rs: the mod alias first, then the driver's shader heap, and
@@ -176,8 +188,11 @@ int wmain(int argc, wchar_t** argv) {
           Path(std::u8string(run.exe.begin(), run.exe.end())), run.stream_budget, run.card_budget);
       run.stream_budget = stream;
       run.card_budget = card;
-      // advisor.rs, its first check (`LARP_NO_ADVISOR=1` silences it).
-      if (run.execute) app::nvprofile::advise_at_start(heap);
+      // advisor.rs: NVIDIA shader heap check + SMBIOS RAM speed check (`LARP_NO_ADVISOR=1` silences both).
+      if (run.execute) {
+        app::nvprofile::advise_at_start(heap);
+        app::advisor::check_ram_at_start();
+      }
       // A measurement leg's card budget (neo_switches.h), when nothing above names one.
       if (!run.card_budget) run.card_budget = app::neo::card_budget_switch(app::kMaxBudgetMb);
       // MFG Unlocker, a `winmm.dll` proxy and the mods folders (mods.h), with the start options the menu
