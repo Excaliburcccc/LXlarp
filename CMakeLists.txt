@@ -597,6 +597,8 @@ if(WIN32)
   target_sources(larp PRIVATE apps/larp/lib_exports.cpp)
   # `larp shader-info` (shader.rs).
   target_sources(larp PRIVATE apps/larp/shader_info.cpp)
+  # Startup RAM speed advisor (advisor.rs).
+  target_sources(larp PRIVATE apps/larp/advisor.cpp)
   # `larp zip-logs` (ziplogs.rs).
   target_sources(larp PRIVATE apps/larp/ziplogs.cpp)
   target_link_libraries(larp PRIVATE setupapi)
@@ -886,6 +888,7 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/census_test.cpp apps/larp/census.cpp)
   target_sources(larp_unit PRIVATE apps/larp/lib_exports.cpp)
   target_sources(larp_unit PRIVATE tests/unit/apps/shader_info_test.cpp apps/larp/shader_info.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/apps/advisor_test.cpp apps/larp/advisor.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/slotfree_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_install_test.cpp)
