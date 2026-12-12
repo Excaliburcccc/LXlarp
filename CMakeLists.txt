@@ -536,6 +536,7 @@ larp_library(larp_hle
   src/hle/modules/gameinput/playstation.cpp
   src/hle/modules/gameinput/bound_keys.cpp
   src/hle/modules/gameinput/touchpad.cpp
+  $<$<PLATFORM_ID:Windows>:src/hle/modules/gameinput/haptics_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/mapmouse_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/mousehook_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/vehicle_win.cpp>
@@ -911,6 +912,8 @@ if(LARP_TESTS)
   # emit/buffer_tests.rs: typed buffer accesses, on the CPU and on the host GPU and WARP.
   target_sources(larp_unit PRIVATE tests/unit/shader/emit_buffer_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/apps/translate_test.cpp apps/larp/translate.cpp)
+  # Windows only: haptics.h is implemented in haptics_win.cpp.
+  target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/hle/gameinput_haptics_test.cpp>)
   target_sources(larp_unit PRIVATE tests/unit/gpu/slotfree_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_install_test.cpp)
