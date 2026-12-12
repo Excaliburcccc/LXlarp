@@ -27,6 +27,7 @@
 // `reset_defaults`; the menu is not ported).
 #pragma once
 
+#include <expected>
 #include <map>
 #include <optional>
 #include <span>
@@ -136,6 +137,7 @@ struct Env {
   std::optional<std::string> ads_sens;             // LARP_ADS_SENS
   std::optional<std::string> walk_scale;           // LARP_WALK_SCALE
   std::optional<std::string> flight_mouse;         // LARP_FLIGHT_MOUSE
+  std::optional<std::string> wheel_radial_panels;  // LARP_WHEEL_RADIAL_PANELS
   std::optional<std::string> stick_drag_range;     // LARP_STICK_DRAG_RANGE
 };
 
@@ -172,6 +174,9 @@ struct Controls {
   float walk_scale = DEFAULT_WALK_SCALE;
   /// In the pilot's seat the mouse flies (pitch and roll on the left stick).
   bool flight_mouse = false;
+  /// While the radial wheel is open the mouse wheel steps its panels (LB / RB) instead of pressing the D-pad's left
+  /// and right (`wheel_radial_panels`, upstream larp #5660 for #5304).
+  bool wheel_radial_panels = false;
   /// Mouse counts from the centre to a full stick in a puzzle drag (50..5000).
   float drag_range = DEFAULT_DRAG_RANGE;
   /// What the file asks for that has no effect yet (see the header's note),
@@ -191,5 +196,26 @@ struct Controls {
 /// folder of the title's settings file; each place once.
 [[nodiscard]] std::vector<Path> candidates(const std::optional<Path>& explicit_path, const std::optional<Path>& exe,
                                            const std::optional<Path>& cwd, const Path& settings);
+
+/// Collapses left/right modifier virtual keys (`LShift`/`RShift`, `LCtrl`/`RCtrl`,
+/// `LAlt`/`RAlt`) to their generic side-agnostic forms (`Shift`, `Ctrl`, `Alt`).
+[[nodiscard]] u8 normalize_rebind_vk(u8 vk) noexcept;
+
+/// Sets `key = value` in an INI text (mouse.rs's `upsert_ini_key`): the first line
+/// whose key is `key` or one of `aliases` (ASCII case ignored) becomes `key = value`,
+/// and every later such line is dropped, so an old alias cannot shadow the new value.
+/// Every other line (comments, sections, unrelated keys) is kept byte for byte, with
+/// the text's line ending (`\r\n` if it has one, else `\n`). A replaced line loses
+/// any comment it carried. Leading byte-order marks are dropped.
+[[nodiscard]] std::string upsert_ini_key(std::string_view text, std::string_view key,
+                                         std::span<const std::string_view> aliases,
+                                         std::string_view value);
+
+/// Writes `text` to `path` by way of `<stem>.ini.new` (mouse.rs's `save_atomic`):
+/// creates the parent directories, makes the temp file (only if nothing is at its
+/// name: a writer that finds one fails and leaves it alone), writes and closes it,
+/// checking each, then renames it over `path`. A temp this call made and could not
+/// put in place is removed.
+[[nodiscard]] std::expected<void, std::string> save_atomic(const Path& path, std::string_view text);
 
 }  // namespace larp::hle::gameinput::controls

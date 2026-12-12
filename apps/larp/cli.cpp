@@ -7,9 +7,6 @@ namespace larp::app {
 
 namespace {
 
-constexpr std::array<std::string_view, 5> kRustOnly = {"inspect", "census", "lib-exports", "shader-info",
-                                                       "translate"};
-
 std::unexpected<std::string> fail(std::string text) { return std::unexpected<std::string>(std::move(text)); }
 
 std::expected<u64, std::string> megabytes(std::string_view flag, std::string_view value) {
@@ -59,6 +56,136 @@ std::expected<NvProfileArgs, std::string> nv_profile(std::span<const std::string
   return out;
 }
 
+// `larp inspect <FILE> [--imports] [--exports]`, `args` after the command's name. The errors are clap's.
+std::expected<InspectArgs, std::string> inspect(std::span<const std::string> args) {
+  InspectArgs out;
+  bool have_file = false, only_values = false;
+  for (const std::string& written : args) {
+    const std::string_view arg = written;
+    if (!only_values && arg == "--") {
+      only_values = true;
+      continue;
+    }
+    if (!only_values && arg.starts_with("--")) {
+      const usize eq = arg.find('=');
+      const std::string_view flag = arg.substr(0, eq);
+      if (flag != "--imports" && flag != "--exports") return fail("error: unexpected argument '" + written + "' found");
+      if (eq != std::string_view::npos) {
+        return fail("error: unexpected value '" + std::string(arg.substr(eq + 1)) + "' for '" + std::string(flag) +
+                    "' found; no more were expected");
+      }
+      bool& on = flag == "--imports" ? out.imports : out.exports;
+      if (on) return fail("error: the argument '" + std::string(flag) + "' cannot be used multiple times");
+      on = true;
+      continue;
+    }
+    // (`-` alone is a value, as clap takes it)
+    if (!only_values && arg.size() > 1 && arg.starts_with('-'))
+      return fail("error: unexpected argument '" + written + "' found");
+    if (have_file) return fail("error: unexpected argument '" + written + "' found");
+    out.file = written;
+    have_file = true;
+  }
+  if (!have_file) return fail("error: the following required arguments were not provided:\n  <FILE>");
+  return out;
+}
+
+// `larp census [--strict] [--missing] [PATHS]...`
+std::expected<CensusArgs, std::string> parse_census(std::span<const std::string> args) {
+  CensusArgs out;
+  for (usize i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--strict") {
+      out.strict = true;
+    } else if (arg == "--missing") {
+      out.missing = true;
+    } else if (arg.starts_with("--")) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else {
+      out.paths.emplace_back(arg);
+    }
+  }
+  return out;
+}
+
+// `larp shader-info [--verbose] [--disasm] [PATHS]...`
+std::expected<ShaderInfoArgs, std::string> parse_shader_info(std::span<const std::string> args) {
+  ShaderInfoArgs out;
+  for (usize i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--verbose") {
+      out.verbose = true;
+    } else if (arg == "--disasm") {
+      out.disasm = true;
+    } else if (arg.starts_with("--")) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else {
+      out.paths.emplace_back(arg);
+    }
+  }
+  return out;
+}
+
+// `larp lib-exports <LIB> [--list]`
+std::expected<LibExportsArgs, std::string> parse_lib_exports(std::span<const std::string> args) {
+  LibExportsArgs out;
+  bool have_lib = false;
+  for (usize i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--list") {
+      out.list = true;
+    } else if (arg.starts_with("--")) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else if (have_lib) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else {
+      out.lib = std::string(arg);
+      have_lib = true;
+    }
+  }
+  if (!have_lib) return fail("error: the following required arguments were not provided:\n  <LIB>");
+  return out;
+}
+
+// `larp translate [--validate] [--pipelines] [--list] [--jobs <N>] [PATHS]...`
+std::expected<TranslateArgs, std::string> parse_translate(std::span<const std::string> args) {
+  TranslateArgs out;
+  for (usize i = 0; i < args.size(); ++i) {
+    std::string_view arg = args[i];
+    std::optional<std::string_view> inline_value;
+    if (const usize eq = arg.find('='); arg.starts_with("--") && eq != std::string_view::npos) {
+      inline_value = arg.substr(eq + 1);
+      arg = arg.substr(0, eq);
+    }
+    if (arg == "--validate") {
+      if (inline_value) return fail("error: unexpected value for '--validate'");
+      out.validate = true;
+    } else if (arg == "--pipelines") {
+      if (inline_value) return fail("error: unexpected value for '--pipelines'");
+      out.pipelines = true;
+    } else if (arg == "--list") {
+      if (inline_value) return fail("error: unexpected value for '--list'");
+      out.list = true;
+    } else if (arg == "--jobs" || arg == "-j") {
+      if (!inline_value && i + 1 >= args.size()) {
+        return fail("error: a value is required for '--jobs <JOBS>' but none was supplied");
+      }
+      const std::string_view value = inline_value ? *inline_value : std::string_view(args[++i]);
+      usize n = 0;
+      const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), n);
+      if (ec != std::errc{} || end != value.data() + value.size() || value.empty() || n == 0) {
+        return fail("error: invalid value '" + std::string(value) + "' for '--jobs <JOBS>': must be >= 1");
+      }
+      out.jobs = n;
+    } else if (arg.starts_with("--")) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else {
+      out.paths.emplace_back(arg);
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 std::optional<u64> parse_budget_mb(std::string_view value) noexcept {
@@ -92,6 +219,18 @@ std::string_view usage() noexcept {
          "              --mb <MB>    Set the shader heap to 1024 or 2048 MiB (requires Administrator)\n"
          "              --remove     Remove the \"Larp (shader heap)\" profile (requires Administrator)\n"
          "              --exe <EXE>  Extra executable names to include alongside larp.exe\n"
+         "  inspect   Summarise one PE image: headers, sections, imports, TLS, build id\n"
+         "            larp inspect <FILE> [--imports] [--exports]\n"
+         "              --imports  List every imported function\n"
+         "              --exports  List every exported function\n"
+         "  census    Aggregate imports of every PE image under the given paths (defaults to LARP_GAME_DIR)\n"
+         "            larp census [--strict] [--missing] [PATHS]...\n"
+         "  lib-exports  List the dll!export pairs a COFF import library describes\n"
+         "            larp lib-exports <LIB> [--list]\n"
+         "  shader-info  Find shader containers in files or directories and report their layout\n"
+         "            larp shader-info [--verbose] [--disasm] [PATHS]...\n"
+         "  translate  Translate shaders found in files or directories and tally outcomes\n"
+         "            larp translate [--validate] [--list] [--jobs <N>] [PATHS]...\n"
          "\n"
          "Options:\n"
          "      --lang <TAG>  Display language (e.g. en, de, fr, es, pl, pt-BR, ru, tr, zh-CN, zh-TW, auto)\n"
@@ -140,12 +279,48 @@ std::expected<Cli, std::string> parse(std::span<const std::string> args) {
     cli.nv_profile = std::move(*parsed);
     return cli;
   }
-  for (const std::string_view rust : kRustOnly) {
-    if (command == rust) {
-      cli.command = Command::NotPorted;
-      cli.name = std::string(command);
-      return cli;
+  if (command == "inspect") {
+    // (`-h` or `--help` before a `--`: the help, which this build has as one text)
+    for (usize i = 1; i < args.size() && args[i] != "--"; ++i) {
+      if (args[i] == "--help" || args[i] == "-h") return cli;
     }
+    auto parsed = inspect(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::Inspect;
+    cli.inspect = std::move(*parsed);
+    return cli;
+  }
+  if (command == "census") {
+    if (args.size() > 1 && (args[1] == "--help" || args[1] == "-h")) return cli;
+    auto parsed = parse_census(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::Census;
+    cli.census = std::move(*parsed);
+    return cli;
+  }
+  if (command == "lib-exports") {
+    if (args.size() > 1 && (args[1] == "--help" || args[1] == "-h")) return cli;
+    auto parsed = parse_lib_exports(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::LibExports;
+    cli.lib_exports = std::move(*parsed);
+    return cli;
+  }
+  if (command == "shader-info") {
+    if (args.size() > 1 && (args[1] == "--help" || args[1] == "-h")) return cli;
+    auto parsed = parse_shader_info(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::ShaderInfo;
+    cli.shader_info = std::move(*parsed);
+    return cli;
+  }
+  if (command == "translate") {
+    if (args.size() > 1 && (args[1] == "--help" || args[1] == "-h")) return cli;
+    auto parsed = parse_translate(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::Translate;
+    cli.translate = std::move(*parsed);
+    return cli;
   }
   if (command != "run") return fail("error: unrecognized subcommand '" + std::string(command) + "'");
 

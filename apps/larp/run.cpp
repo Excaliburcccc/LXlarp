@@ -8,6 +8,7 @@
 // (larp-hle settings.rs) are loaded before them.
 #include "run.h"
 
+#include <array>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -16,7 +17,10 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include "edition.h"
 #if defined(LARP_FLAVOR_AMD)
@@ -38,6 +42,7 @@
 #include "larp/core/arena.h"
 #include "larp/core/config.h"
 #include "larp/core/log.h"
+#include "larp/formats/deflate.h"
 #include "larp/game/builds.h"
 #include "larp/gpu/console.h"
 #include "larp/gpu/dxgi.h"
@@ -53,9 +58,11 @@
 #include "larp/hle/mapmouse.h"
 #include "larp/hle/mousehook.h"
 #include "larp/hle/registry.h"
+#include "larp/hle/modules/bink.h"
 #include "larp/hle/resolver.h"
 #include "larp/hle/runtime.h"
 #include "larp/hle/settings.h"
+#include "larp/hle/vehicle.h"
 #include "larp/loader/crash.h"
 #include "larp/loader/hooks.h"
 #include "larp/loader/image.h"
@@ -180,11 +187,18 @@ struct LateDlls {
         fresh = std::move(*loaded);
         const hle::HleResolver hle_resolver{hle::HostPolicy(host)};
         const loader::WithTitleDlls old(hle_resolver, mapped);
-        const loader::WithTitleDlls resolver(old, fresh);
+        const loader::WithTitleDlls with_fresh(old, fresh);
+        // As at startup: Bink imports of DLLs loaded later too.
+        const hle::bink::SkipMovies resolver(with_fresh);
         for (const auto& [name, dll] : fresh) {
           say("title dll      {} at {:#x} (loaded by the title)", name, dll.base());
           const Result<BindReport> report = dll.bind_imports(resolver, policy);
-          if (!report) return std::unexpected(why(report.error()));
+          if (!report) {
+            // None of them runs; a Bink DLL among them is not the one the
+            // movie skipper serves.
+            for (const auto& f : fresh) hle::bink::forget(f.first);
+            return std::unexpected(why(report.error()));
+          }
           show(name, *report);
           set_image_path(dll.base(), title_dir / name);
         }
@@ -215,6 +229,9 @@ struct LateDlls {
         });
       }
       for (usize i = *failed + 1; i-- > 0;) fresh[i].second.detach();
+      // Before a Bink DLL among them goes: the movie skipper lets go of it, so
+      // the one a retry maps (at another address) is served in its place.
+      for (const TitleDll& d : fresh) hle::bink::forget(d.first);
       for (TitleDll& d : fresh) {
         forget_image(d.second.base());
         d.second.unload();
@@ -237,6 +254,21 @@ std::unique_ptr<start::QuietTitleWatchdog> quiet_title_watchdog(uptr base, std::
   return std::make_unique<start::QuietTitleWatchdog>(*flag);
 }
 
+// Issue #28: MSVC 19.50 and later at /O2 built a deflate.cpp that could not
+// decode fixed-Huffman blocks (CMakeLists.txt turns its SSA optimizer off for
+// that file). Every compressed read of the title's goes through it, so a
+// build made otherwise is checked here, before anything is read: the empty
+// fixed block and a fixed block of "aaaaa". A text: what failed.
+std::optional<std::string> deflate_self_test() {
+  static constexpr std::array<u8, 2> kEmpty{0x03, 0x00};
+  static constexpr std::array<u8, 5> kFive{0x4B, 0x4C, 0x04, 0x02, 0x00};
+  const std::optional<std::vector<u8>> empty = deflate::inflate_exact(kEmpty, 0);
+  if (!empty || !empty->empty()) return "the empty fixed-Huffman block {0x03, 0x00} is not decoded";
+  const std::optional<std::vector<u8>> five = deflate::inflate_exact(kFive, 5);
+  if (!five || *five != std::vector<u8>(5, u8{'a'})) return "the fixed-Huffman block of \"aaaaa\" is not decoded";
+  return std::nullopt;
+}
+
 }  // namespace
 
 int run(const RunArgs& args) {
@@ -253,6 +285,17 @@ int run(const RunArgs& args) {
   crash::report_unhandled_at_start();
   start::report_console_notices();
   crash::set_crash_dir(crashinfo::crash_dir(Path()));
+  // This build's DEFLATE decoder works (issue #28), before anything compressed is read.
+  if (const std::optional<std::string> broken = deflate_self_test()) {
+    log_text(Level::Error, "larp::run",
+             std::format("deflate self-test failed: {}. This larp.exe was built by a compiler that miscompiles "
+                         "src/formats/deflate.cpp (issue #28); it cannot read the game's compressed files",
+                         *broken));
+    return failed(std::format("this larp.exe's DEFLATE decoder fails its start-up check ({}): it was built by a "
+                              "compiler that miscompiles src/formats/deflate.cpp (issue #28). Build it again with "
+                              "the workaround of CMakeLists.txt, or use a released Neo build",
+                              *broken));
+  }
   // The GPU layer this build has, before anything asks it (app/gpu.h).
   say("gpu            {}", install_gpu());
   set_window_title(edition::window_title());
@@ -362,11 +405,10 @@ int run(const RunArgs& args) {
 
   const UnimplementedPolicy policy =
       args.unimplemented == Unimplemented::Trap ? UnimplementedPolicy::Trap : UnimplementedPolicy::ReturnZero;
-  // The Rust puts the title's Bink exports behind its movie skipper here
-  // (larp-hle modules/bink.rs, LARP_SKIP_BINK / LARP_SKIP_INTRO), and for
-  // DLLs loaded later in `LateDlls::load`; that module is not ported, the
-  // imports are bound as before.
-  const loader::WithTitleDlls with_dlls(resolver, dlls);
+  // The title's Bink exports go through the movie skipper when
+  // LARP_SKIP_BINK / LARP_SKIP_INTRO ask for it (bound as before otherwise).
+  const loader::WithTitleDlls with_dlls_raw(resolver, dlls);
+  const hle::bink::SkipMovies with_dlls(with_dlls_raw);
   BindReport total;
   const auto bind = [&](std::string_view name, const LoadedImage& what) -> bool {
     Result<BindReport> report = what.bind_imports(with_dlls, policy);
@@ -482,10 +524,10 @@ int run(const RunArgs& args) {
     // After the stream pager (mips.h).
     if (const auto e = mips::install(hash, base, mips::rust_layer()); !e) return failed(e.error());
     title_hooks::streamed_final(hash, base);
-    // The world map's mouse and the direct camera (the release also places
-    // larp-hle vehicle.rs's seat and weapon reads here: not ported).
+    // The world map's mouse, the direct camera, and the vehicle/weapon reads.
     hle::mapmouse::install(base);
     hle::mousehook::install(base);
+    hle::vehicle::install(hash, base);
     title_hooks::render_phases(hash, base);
     title_hooks::render_phases_create(hash, base);
     title_hooks::reflex(hash, base);

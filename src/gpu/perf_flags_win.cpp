@@ -16,12 +16,11 @@ std::atomic<u8> g_forced[static_cast<usize>(Flag::Count)];
 bool blank(char c) noexcept { return c == ' ' || (c >= '\t' && c <= '\r'); }
 
 // The environment's answer for `var`, said in the log.
-bool read(const char* var, const char* label) {
+bool read(const char* var, const char* label, bool default_on = true) {
   char value[64];
   const DWORD n = GetEnvironmentVariableA(var, value, sizeof value);
-  // Not set (or set to nothing, which leaves it on too); a value too long
-  // for the buffer is neither of the two that turn it off.
-  const bool on = n == 0 || n >= sizeof value || flag_on(std::string_view(value, n));
+  const auto setting = n > 0 && n < sizeof value ? std::optional{std::string_view(value, n)} : std::nullopt;
+  const bool on = default_on ? flag_on(setting) : opted_in(setting);
   const std::string text = std::string("perf: ") + label + " (" + var + ")";
   log_text(Level::Info, "larp_gpu::perf_flags", text + (on ? " on=true" : " on=false"));
   return on;
@@ -43,6 +42,23 @@ bool flag_on(std::optional<std::string_view> value) noexcept {
   if (v.size() != 3) return true;
   const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
   return !(lower(v[0]) == 'o' && lower(v[1]) == 'f' && lower(v[2]) == 'f');
+}
+
+bool opted_in(std::optional<std::string_view> value) noexcept {
+  auto v = value.value_or("");
+  while (!v.empty() && blank(v.front())) v.remove_prefix(1);
+  while (!v.empty() && blank(v.back())) v.remove_suffix(1);
+  return v == "1" || (v.size() == 2 && (v[0] == 'o' || v[0] == 'O') && (v[1] == 'n' || v[1] == 'N'));
+}
+
+bool opt_early_copy_signal() {
+  static const bool on = read("LARP_OPT_EARLY_COPY_SIGNAL", "signal copies before upload cleanup", false);
+  return answer(Flag::OptEarlyCopySignal, on);
+}
+
+bool opt_feed_cursor() {
+  static const bool on = read("LARP_OPT_FEED_CURSOR", "amortize partial heap drains", false);
+  return answer(Flag::OptFeedCursor, on);
 }
 
 bool fast_heap_tables() {
@@ -75,7 +91,61 @@ bool opt_skip_untouched_lists() {
   return answer(Flag::OptSkipUntouchedLists, on);
 }
 
+namespace {
+// 0 to 2, the mode read; 255 not read yet.
+std::atomic<u8> g_record_priority{255};
+// 0 nothing forced, else the mode + 1.
+std::atomic<u8> g_record_priority_forced{0};
+}  // namespace
+
+u8 record_priority_mode(std::optional<std::string_view> value) noexcept {
+  if (!value) return 0;
+  std::string_view v = *value;
+  while (!v.empty() && blank(v.front())) v.remove_prefix(1);
+  while (!v.empty() && blank(v.back())) v.remove_suffix(1);
+  const auto is = [&](std::string_view word) {
+    if (v.size() != word.size()) return false;
+    for (usize i = 0; i < v.size(); ++i) {
+      const char c = v[i] >= 'A' && v[i] <= 'Z' ? static_cast<char>(v[i] - 'A' + 'a') : v[i];
+      if (c != word[i]) return false;
+    }
+    return true;
+  };
+  if (v == "1" || is("on")) return 1;
+  if (is("ab")) return 2;
+  return 0;
+}
+
+u8 opt_record_priority() {
+  if (const u8 forced = g_record_priority_forced.load(std::memory_order_relaxed); forced != 0) return forced - 1;
+  static const u8 mode = [] {
+    char value[64];
+    const DWORD n = GetEnvironmentVariableA("LARP_OPT_RECORD_PRIORITY", value, sizeof value);
+    const u8 m = n == 0 || n >= sizeof value ? u8{0} : record_priority_mode(std::string_view(value, n));
+    log_text(Level::Info, "larp_gpu::perf_flags",
+             "perf: title recording threads at HIGHEST priority (LARP_OPT_RECORD_PRIORITY) mode=" + std::to_string(m));
+    g_record_priority.store(m, std::memory_order_relaxed);
+    return m;
+  }();
+  return mode;
+}
+
+u8 record_priority_if_read() noexcept {
+  if (const u8 forced = g_record_priority_forced.load(std::memory_order_relaxed); forced != 0) return forced - 1;
+  const u8 m = g_record_priority.load(std::memory_order_relaxed);
+  return m == 255 ? 0 : m;
+}
+
+bool opt_copy_feeder() {
+  static const bool on = read("LARP_OPT_COPY_FEEDER", "fed heap copies sent between submissions");
+  return answer(Flag::OptCopyFeeder, on);
+}
+
 namespace detail {
+void force_record_priority(std::optional<u8> mode) noexcept {
+  g_record_priority_forced.store(mode ? static_cast<u8>(*mode + 1) : u8{0}, std::memory_order_relaxed);
+}
+
 void force(Flag flag, std::optional<bool> on) noexcept {
   g_forced[static_cast<usize>(flag)].store(on ? (*on ? u8{2} : u8{1}) : u8{0}, std::memory_order_relaxed);
 }

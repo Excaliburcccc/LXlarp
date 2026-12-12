@@ -11,6 +11,7 @@
 
 #include "env_win.h"
 #include "larp/core/switch.h"
+#include "larp/gpu/host_planes.h"
 #include "larp/gpu/present_hooks.h"
 
 namespace larp::gpu::ffx {
@@ -244,13 +245,16 @@ std::vector<std::pair<u64, std::string>> versions(Library library, u64 create_de
   return out;
 }
 
+std::optional<std::string> fg_version_wanted() { return env::var(L"LARP_FSR_FG_VERSION"); }
+
 std::optional<std::string> provider(Library library, Context* context) {
   const Api* const a = api(library);
   if (a == nullptr) return std::nullopt;
   ProviderVersion q;
   q.header.kind = kQueryGetProviderVersion;
   if (a->query(context, &q.header) != kOk || q.name == nullptr) return std::nullopt;
-  return std::string(q.name);
+  // CStr::to_string_lossy, as ffx.rs.
+  return host::detail::utf8_lossy(q.name);
 }
 
 std::expected<std::string, std::string> prepare(Library library) {

@@ -551,6 +551,19 @@ TEST(launcher_copy_plan_is_the_scripts_selection) {
   CHECK(plan_copy(tight, true, false).error.empty());
   tight.here_free_bytes = u64{14} << 30;
   CHECK(plan_copy(tight, true, true).error.empty());
+  // This folder's data replaced only when the player asks (its own is renamed first); asked with a fresh
+  // folder, it is the plain copy.
+  plan = plan_copy(own, false, true, true);
+  CHECK(plan.data && plan.data_replaces && !plan.controls && plan.error.empty());
+  CHECK(std::find_if(plan.lines.begin(), plan.lines.end(), [](const std::string& line) {
+          return line.find("data-before-copy") != std::string::npos;
+        }) != plan.lines.end());
+  plan = plan_copy(all, false, true, true);
+  CHECK(plan.data && !plan.data_replaces);
+  CopyFacts no_data = own;
+  no_data.has_data = false;
+  CHECK(!plan_copy(no_data, false, true, true).data);
+  CHECK(!plan_copy(none, false, true, true).data);
 }
 
 TEST(launcher_copy_reads_the_builds_cache_flag) {
@@ -572,10 +585,10 @@ TEST(launcher_releases_from_a_saved_answer) {
   CHECK(t3.title == "LarpCity Neo \xE2\x80\x94 Test 3 (Windows NVIDIA) \xE2\x80\x94 EXPERIMENTAL C++ edition");
   CHECK(t3.notes.starts_with("## Not the regular build\r\n\r\nQuotes \"like this\", a tab\there, a backslash \\ and "));
   CHECK(t3.notes.find("\xF0\x9F\x99\x82") != std::string::npos);  // a pair of \u escapes
-  CHECK(t3.page == "https://github.com/larpcity/larpcity-neo/releases/tag/neo-t3");
+  CHECK(t3.page == "https://github.com/leixner/LXlarp/releases/tag/neo-t3");
   // A page that is not the Neo repository's is not kept: the list of releases is opened instead.
   CHECK((*list)[2].tag == "neo-t10-amd" && (*list)[2].page.empty());
-  CHECK(page_of((*list)[2]) == "https://github.com/larpcity/larpcity-neo/releases");
+  CHECK(page_of((*list)[2]) == "https://github.com/leixner/LXlarp/releases");
   // The newest is the highest test number, wherever it is in the list.
   const std::optional<Release> newest = newest_release(*list);
   REQUIRE(newest.has_value());
@@ -634,7 +647,7 @@ TEST(launcher_advice_from_the_checks_file) {
   CHECK(!report_of_file("some other text\n").has_value());
   // A check with nothing to change.
   const Result<PcReport> nothing = report_of_file(
-      "LarpCity Neo - recommended settings for this PC\r\n\r\nSystem check\r\n  card         a card\r\n\r\n"
+      "LXlarp++ - recommended settings for this PC\r\n\r\nSystem check\r\n  card         a card\r\n\r\n"
       "Nothing to change: the settings of this run suit this PC.\r\n");
   REQUIRE(nothing.has_value());
   CHECK(nothing->items.empty() && nothing->facts.size() == 1 && recommended_mode(*nothing).empty());

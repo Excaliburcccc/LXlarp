@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "../../../apps/larp/cli.h"
@@ -254,8 +255,13 @@ TEST(app_cli) {
   CHECK(parse_of({"config"})->command == Command::Config);
   CHECK(parse_of({"--help"})->command == Command::Help);
   CHECK(parse_of({"-V"})->command == Command::Version);
-  cli = parse_of({"translate", "x"});
-  CHECK(cli.has_value() && cli->command == Command::NotPorted && cli->name == "translate");
+  // The four commands only the Rust had are all ported: each parses as its own.
+  for (const auto& [name, command] : {std::pair{"census", Command::Census}, std::pair{"lib-exports", Command::LibExports},
+                                      std::pair{"shader-info", Command::ShaderInfo},
+                                      std::pair{"translate", Command::Translate}}) {
+    cli = parse_of({name, "x"});
+    CHECK(cli.has_value() && cli->command == command);
+  }
 
   CHECK(!parse_of({}).has_value());
   CHECK(!parse_of({"run"}).has_value());

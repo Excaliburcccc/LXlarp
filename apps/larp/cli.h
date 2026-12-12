@@ -1,6 +1,6 @@
 // `larp`'s command line (port of apps/larp main.rs's clap definitions, for
-// the commands the C++ build has: `run`, `config`, `zip-logs` and
-// `nv-profile`). Same spelling of commands, flags and values as the Rust.
+// the commands the C++ build has: `run`, `config`, `zip-logs`, `nv-profile`
+// and `inspect`). Same spelling of commands, flags and values as the Rust.
 #pragma once
 
 #include <expected>
@@ -43,9 +43,53 @@ enum class Command : u8 {
   Config,
   ZipLogs,
   NvProfile,
+  Inspect,
+  Census,
+  LibExports,
+  ShaderInfo,
+  Translate,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
-  NotPorted,  // a command of the Rust the C++ build does not have yet
+};
+
+// `larp census [--strict] [--missing] [PATHS]...`
+struct CensusArgs {
+  std::vector<std::string> paths;
+  // Do not count host pass-through as covered.
+  bool strict = false;
+  // List every missing `dll!function`, most used first.
+  bool missing = false;
+
+  friend bool operator==(const CensusArgs&, const CensusArgs&) = default;
+};
+
+// `larp lib-exports <LIB> [--list]`
+struct LibExportsArgs {
+  std::string lib;
+  // List every export, not just per-DLL counts.
+  bool list = false;
+
+  friend bool operator==(const LibExportsArgs&, const LibExportsArgs&) = default;
+};
+
+// `larp shader-info [--verbose] [--disasm] [PATHS]...`
+struct ShaderInfoArgs {
+  std::vector<std::string> paths;
+  bool verbose = false;
+  bool disasm = false;
+
+  friend bool operator==(const ShaderInfoArgs&, const ShaderInfoArgs&) = default;
+};
+
+// `larp translate [--validate] [--pipelines] [--list] [--jobs <N>] [PATHS]...`
+struct TranslateArgs {
+  std::vector<std::string> paths;
+  bool validate = false;
+  bool pipelines = false;
+  bool list = false;
+  std::optional<usize> jobs;
+
+  friend bool operator==(const TranslateArgs&, const TranslateArgs&) = default;
 };
 
 // `larp nv-profile`: without an option, the shader heap's size as the driver
@@ -61,6 +105,17 @@ struct NvProfileArgs {
   friend bool operator==(const NvProfileArgs&, const NvProfileArgs&) = default;
 };
 
+// `larp inspect <FILE> [--imports] [--exports]`.
+struct InspectArgs {
+  std::string file;  // UTF-8
+  // List every imported function.
+  bool imports = false;
+  // List every exported function.
+  bool exports = false;
+
+  friend bool operator==(const InspectArgs&, const InspectArgs&) = default;
+};
+
 // The largest budget `--stream-budget` and `--card-budget` take, in MB.
 inline constexpr u64 kMaxBudgetMb = 1'048'576;
 
@@ -70,13 +125,15 @@ inline constexpr u64 kMaxBudgetMb = 1'048'576;
 
 struct Cli {
   Command command = Command::Help;
-  // `--lang <TAG>` (global): the display language asked for. The C++ build
-  // has the English texts only; the tag is taken and said by `config`.
+  // `--lang <TAG>` (global): the display language asked for; i18n::initialize selects it at start (main).
   std::optional<std::string> lang;
   RunArgs run;
   NvProfileArgs nv_profile;
-  // For NotPorted: the command as written.
-  std::string name;
+  InspectArgs inspect;
+  CensusArgs census;
+  LibExportsArgs lib_exports;
+  ShaderInfoArgs shader_info;
+  TranslateArgs translate;
 };
 
 // `args` without the program name. The error is the text to print.

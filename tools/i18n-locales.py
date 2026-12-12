@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Generate src/core/locales.inc from third_party/larp/locales/*.json.
 
+English's messages are not written: its catalogue is i18n.cpp's kEnglish, Test 7's table
+(src/core/i18n_english.inc, the same en.json), so there is one English in the build.
+
 Checks what larp-core's build.rs and its catalog test check, and stops before
 writing anything if a catalog fails: duplicate JSON keys, unknown fields, an
 empty tag or name, a tag or alias used twice (ASCII case ignored), a message key
@@ -138,9 +141,12 @@ def render(locales: list) -> str:
             for a in aliases:
                 lines.append(f"    {c_str(a)},")
             lines.append("};")
+        if loc["tag"] == "en":
+            lines.append("")
+            continue
         # Byte order, as Rust's BTreeMap<String, _> and the binary search want.
         msgs = sorted(loc["messages"].items(), key=lambda kv: kv[0].encode("utf-8"))
-        lines.append(f"constexpr MessageEntry kMessages_{i}[] = {{")
+        lines.append(f"constexpr Message kMessages_{i}[] = {{")
         for k, v in msgs:
             lines.append(f"    {{{c_str(k)}, {c_str(v)}}},")
         lines.append("};")
@@ -151,7 +157,8 @@ def render(locales: list) -> str:
     for i, (_, loc) in enumerate(locales):
         aliases = loc.get("aliases", [])
         alias_span = f"kAliases_{i}" if aliases else "std::span<const std::string_view>{}"
-        lines.append(f"    {{{c_str(loc['tag'])}, {c_str(loc['name'])}, {alias_span}, kMessages_{i}}},")
+        messages = "kEnglish" if loc["tag"] == "en" else f"kMessages_{i}"
+        lines.append(f"    {{{c_str(loc['tag'])}, {c_str(loc['name'])}, {alias_span}, {messages}}},")
     lines.append("};")
     lines.append("")
     return "\n".join(lines)
