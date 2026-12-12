@@ -23,6 +23,7 @@
 #include "cli.h"
 #include "lib_exports.h"
 #include "shader_info.h"
+#include "translate.h"
 #include "edition.h"
 #include "graphics_mode.h"
 #include "host_name.h"
@@ -140,11 +141,6 @@ int wmain(int argc, wchar_t** argv) {
       std::printf("%s %s - larp 0.1.0 (C++)\n%s\n", std::string(app::edition::kName).c_str(),
                   app::edition::build().c_str(), std::string(app::edition::kNote).c_str());
       break;
-    case app::Command::NotPorted:
-      std::fprintf(stderr, "error: the command '%s' is not in the C++ build yet (use the Rust larp)\n",
-                   cli->name.c_str());
-      code = 2;
-      break;
     case app::Command::Config:
       code = show_config();
       break;
@@ -165,6 +161,9 @@ int wmain(int argc, wchar_t** argv) {
       break;
     case app::Command::ShaderInfo:
       code = app::shader_info::run(cli->shader_info);
+      break;
+    case app::Command::Translate:
+      code = app::translate::run(cli->translate);
       break;
     case app::Command::Run: {
       // As main.rs: the mod alias first, then the driver's shader heap, and

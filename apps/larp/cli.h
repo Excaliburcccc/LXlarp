@@ -47,9 +47,9 @@ enum class Command : u8 {
   Census,
   LibExports,
   ShaderInfo,
+  Translate,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
-  NotPorted,  // a command of the Rust the C++ build does not have yet
 };
 
 // `larp census [--strict] [--missing] [PATHS]...`
@@ -79,6 +79,17 @@ struct ShaderInfoArgs {
   bool disasm = false;
 
   friend bool operator==(const ShaderInfoArgs&, const ShaderInfoArgs&) = default;
+};
+
+// `larp translate [--validate] [--pipelines] [--list] [--jobs <N>] [PATHS]...`
+struct TranslateArgs {
+  std::vector<std::string> paths;
+  bool validate = false;
+  bool pipelines = false;
+  bool list = false;
+  std::optional<usize> jobs;
+
+  friend bool operator==(const TranslateArgs&, const TranslateArgs&) = default;
 };
 
 // `larp nv-profile`: without an option, the shader heap's size as the driver
@@ -123,8 +134,7 @@ struct Cli {
   CensusArgs census;
   LibExportsArgs lib_exports;
   ShaderInfoArgs shader_info;
-  // For NotPorted: the command as written.
-  std::string name;
+  TranslateArgs translate;
 };
 
 // `args` without the program name. The error is the text to print.
