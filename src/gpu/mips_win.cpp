@@ -426,7 +426,11 @@ struct Premake {
   std::deque<std::weak_ptr<Hosted>> work;
 };
 
+// detail::set_premake_for_tests: -1 as LARP_NEO_PREMAKE says, 0 off, 1 on.
+std::atomic<int> g_premake_for_tests{-1};
+
 bool premake_on() {
+  if (const int t = g_premake_for_tests.load(std::memory_order_relaxed); t >= 0) return t != 0;
   static const bool on = [] {
     const char* const v = std::getenv("LARP_NEO_PREMAKE");
     return v == nullptr || std::strcmp(v, "0") != 0;
@@ -1123,6 +1127,10 @@ void reset() {
   g_given_up.store(0, std::memory_order_relaxed);
   t_notes.clear();
   t_arena_notes.clear();
+}
+
+void set_premake_for_tests(std::optional<bool> on) noexcept {
+  g_premake_for_tests.store(on ? (*on ? 1 : 0) : -1, std::memory_order_relaxed);
 }
 
 }  // namespace detail

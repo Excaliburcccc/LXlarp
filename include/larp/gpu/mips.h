@@ -322,6 +322,9 @@ struct Sizes {
 [[nodiscard]] Sizes sizes();
 // Tests: everything let go, the queue and the premises' counts with it.
 void reset();
+// Tests: the premake threads on or off whatever LARP_NEO_PREMAKE says (nullopt: as it says). A test that asserts a
+// texture was never made turns them off: they may make it in the background (LXlarp++).
+void set_premake_for_tests(std::optional<bool> on) noexcept;
 
 }  // namespace detail
 
