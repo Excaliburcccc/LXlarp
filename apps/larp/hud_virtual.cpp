@@ -234,6 +234,14 @@ std::expected<void, std::string> install(uptr base, std::string_view hash,
     vm::release(*near_mem);
     return std::unexpected("unaligned HUD size storage");
   }
+  // The storage goes back on any failure below, unless patches that point into it could not be rolled back.
+  struct Storage {
+    decltype(near_mem)& mem;
+    bool keep = false;
+    ~Storage() {
+      if (!keep) vm::release(*mem);
+    }
+  } storage{near_mem};
   const u64 initial_packed =
       static_cast<u64>(stage->first) | (static_cast<u64>(stage->second) << 32);
   new (reinterpret_cast<void*>(memory)) std::atomic<u64>(initial_packed);
@@ -315,14 +323,20 @@ std::expected<void, std::string> install(uptr base, std::string_view hash,
   }
 
   usize applied = 0;
+  // The first `applied` changes undone, newest first; false: one could not be (they and the storage stay).
+  const auto roll_back = [&]() -> bool {
+    for (usize i = applied; i > 0; --i) {
+      const Change& prev = changes[i - 1];
+      if (auto rb = callhook::patch_bytes(prev.address, prev.after, prev.before); !rb) {
+        storage.keep = true;
+        return false;
+      }
+    }
+    return true;
+  };
   for (const Change& ch : changes) {
     if (auto r = callhook::patch_bytes(ch.address, ch.before, ch.after); !r) {
-      for (usize i = applied; i > 0; --i) {
-        const Change& prev = changes[i - 1];
-        if (auto rb = callhook::patch_bytes(prev.address, prev.after, prev.before); !rb) {
-          return std::unexpected("could not roll back an incomplete HUD patch");
-        }
-      }
+      if (!roll_back()) return std::unexpected("could not roll back an incomplete HUD patch");
       return std::unexpected("failed to apply HUD reference patch");
     }
     ++applied;
@@ -332,8 +346,13 @@ std::expected<void, std::string> install(uptr base, std::string_view hash,
   const auto stub = detail::recreate_ui_compare_stub(
       reinterpret_cast<uptr>(&g_recreate_ui), base + 0x0a94'38f4);
   if (auto r = install_call_stub(base + 0x0248'd829, kExpectedCompare, stub); !r) {
+    // The reference patches without the compare stub leave the HUD half-moved: undo them too.
+    if (!roll_back()) {
+      return std::unexpected(std::format("{}; could not roll back the HUD reference patches", r.error()));
+    }
     return std::unexpected(r.error());
   }
+  storage.keep = true;
 
   g_stage_address.store(memory, std::memory_order_release);
   LARP_LOG(Info, "app.hud_virtual", "experimental virtual stage installed",
