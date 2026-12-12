@@ -5,6 +5,8 @@
 #include "larp/gpu/shadow_lookup.h"
 
 #include "larp/gpu/host_relayback.h"
+// graphics_queue_lock (LXlarp++ #30): the host's own work on its graphics queue.
+#include "larp/gpu/host.h"
 
 #include <chrono>
 
@@ -36,7 +38,7 @@ RelayBackCalls real_relay_back_calls() noexcept {
     return static_cast<void*>(event);
   };
   r.signal = [](void* queue, ID3D12Fence* fence, u64 value) {
-    return checked(static_cast<ID3D12CommandQueue*>(queue)->Signal(fence, value));
+    return detail::with_graphics_lock_for(graphics_queue_lock(), is_graphics_queue(queue), [&] { return checked(static_cast<ID3D12CommandQueue*>(queue)->Signal(fence, value)); });
   };
   r.set_event_on_completion = [](ID3D12Fence* fence, u64 value, void* event) {
     return checked(fence->SetEventOnCompletion(value, static_cast<HANDLE>(event)));

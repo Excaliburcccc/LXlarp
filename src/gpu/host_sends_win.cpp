@@ -2,6 +2,8 @@
 // mappings, the D3D12 list and queue calls, retire and retire_release, cardzones' waits, the clock and fail.
 // graphics_send and copies_behind_tiles (host-17's) do nothing until host-21 sets them.
 #include "larp/gpu/host_sends.h"
+// graphics_queue_lock (LXlarp++ #30): the host's own work on its graphics queue.
+#include "larp/gpu/host.h"
 
 #include <windows.h>
 #include <d3d12.h>
@@ -72,13 +74,13 @@ SendCalls real_send_calls() noexcept {
   };
   c.execute = [](void* queue, ID3D12CommandList* list) {
     ID3D12CommandList* const lists[] = {list};
-    static_cast<ID3D12CommandQueue*>(queue)->ExecuteCommandLists(1, lists);
+    detail::with_graphics_lock_for(graphics_queue_lock(), is_graphics_queue(queue), [&] { static_cast<ID3D12CommandQueue*>(queue)->ExecuteCommandLists(1, lists); });
   };
   c.signal = [](void* queue, void* fence, u64 value) {
-    return checked(static_cast<ID3D12CommandQueue*>(queue)->Signal(static_cast<ID3D12Fence*>(fence), value));
+    return detail::with_graphics_lock_for(graphics_queue_lock(), is_graphics_queue(queue), [&] { return checked(static_cast<ID3D12CommandQueue*>(queue)->Signal(static_cast<ID3D12Fence*>(fence), value)); });
   };
   c.wait = [](void* queue, void* fence, u64 value) {
-    return checked(static_cast<ID3D12CommandQueue*>(queue)->Wait(static_cast<ID3D12Fence*>(fence), value));
+    return detail::with_graphics_lock_for(graphics_queue_lock(), is_graphics_queue(queue), [&] { return checked(static_cast<ID3D12CommandQueue*>(queue)->Wait(static_cast<ID3D12Fence*>(fence), value)); });
   };
   c.completed = [](void* fence) -> u64 { return static_cast<ID3D12Fence*>(fence)->GetCompletedValue(); };
   c.behind = [](usize queue, u8 what) { cardzones::behind(queue, what); };

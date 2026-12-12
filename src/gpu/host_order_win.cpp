@@ -5,6 +5,8 @@
 #include "larp/gpu/shadow_lookup.h"
 
 #include "larp/gpu/host_order.h"
+// graphics_queue_lock (LXlarp++ #30): the host's own work on its graphics queue.
+#include "larp/gpu/host.h"
 
 #include <d3d12.h>
 
@@ -34,10 +36,14 @@ std::expected<void, WinError> checked(HRESULT hr) {
 OrderCalls real_order_calls() noexcept {
   OrderCalls r;
   r.completed = [](void* fence) -> u64 { return f(fence)->GetCompletedValue(); };
-  r.wait = [](void* queue, void* fence, u64 value) { return checked(q(queue)->Wait(f(fence), value)); };
-  r.signal = [](void* queue, void* fence, u64 value) { return checked(q(queue)->Signal(f(fence), value)); };
+  r.wait = [](void* queue, void* fence, u64 value) {
+    return detail::with_graphics_lock_for(graphics_queue_lock(), is_graphics_queue(queue), [&] { return checked(q(queue)->Wait(f(fence), value)); });
+  };
+  r.signal = [](void* queue, void* fence, u64 value) {
+    return detail::with_graphics_lock_for(graphics_queue_lock(), is_graphics_queue(queue), [&] { return checked(q(queue)->Signal(f(fence), value)); });
+  };
   r.execute = [](void* queue, std::span<ID3D12CommandList* const> lists) {
-    q(queue)->ExecuteCommandLists(static_cast<UINT>(lists.size()), lists.data());
+    detail::with_graphics_lock_for(graphics_queue_lock(), is_graphics_queue(queue), [&] { q(queue)->ExecuteCommandLists(static_cast<UINT>(lists.size()), lists.data()); });
   };
   r.clock_calibration = [](void* queue) -> std::expected<std::pair<u64, u64>, WinError> {
     UINT64 card = 0;
