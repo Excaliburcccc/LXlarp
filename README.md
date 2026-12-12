@@ -14,7 +14,7 @@ LarpCity is a GPL compatibility layer that runs an Xbox Series title natively on
 - The tree starts from LarpCity Neo Test 6 (`neo-t6`, commit `40744ef`) with its full history. Each later LarpCity Neo snapshot is merged in from the `upstream` remote.
 - On top of that it carries the community pull requests merged here, each one reviewed and built by CI.
 - The program calls itself `LXlarp++` (window title, `--version`, the first lines of `play.log`, the launcher), so a log always shows which one ran.
-- See [release checks and packaging](design/RELEASE.md) for the LXlarp++ developer overlay.
+- See [release checks and packaging](design/RELEASE.md) for the LXlarp++ standalone package.
 
 ## What Neo is
 
@@ -56,7 +56,10 @@ For the standard Rust-linked build, the Rust code is the source of the regular L
 
 ## Using a build
 
-The [LXlarp++ releases page](https://github.com/leixner/LXlarp/releases) hosts experimental builds. The 0.1.0 Windows NVIDIA overlay requires the [Neo Test 8 FULL runtime](https://github.com/larpcity/larpcity-neo/releases/tag/neo-t8). Extract that runtime into a new folder, then extract the overlay into the same folder and allow its `LarpNeo` directory to merge with the existing one. Keep your original installation and saves separate. Use a fresh cache. Run `configure.cmd` inside `LarpNeo`, then start `LarpNeo.exe`. The overlay contains no game files.
+Download a build from [LXlarp++ releases](https://github.com/leixner/LXlarp/releases). Check the version before installing.
+
+- **0.2.0 standalone candidate** — Extract the ZIP into a new writable directory. Open `LXlarp/LXlarp.exe` and choose your game folder. Optional `configure.cmd` downloads the Microsoft Direct3D Agility and NVIDIA DLSS libraries directly from their vendors. See the [package guide](design/RELEASE.md) for details.
+- **0.1.0 overlay** — This older package requires the [Neo Test 8 FULL runtime](https://github.com/larpcity/larpcity-neo/releases/tag/neo-t8). Follow the [0.1.0 instructions](https://github.com/leixner/LXlarp/releases/tag/lxlarp-0.1.0).
 
 ## Building
 
@@ -95,7 +98,7 @@ ctest --test-dir ..\larpcity-neo-build\msvc-release --output-on-failure
 - `-DLARP_RUST_GPU=OFF` builds a pure C++ `larp.exe` with no Rust at all. Keep `LARP_CPP_GPU=ON` for the native renderer.
 - `-DLARP_RUST_SRC=pinned` is for the development tree only: it needs the reference snapshot `ref/src`, which is not in this repository.
 - `build.ps1` does configure, build and unit tests for a machine whose `vcvars64.bat` does not find the Windows SDK.
-- To run what you built, put `larp.exe` into `LarpNeo\bin\` of a release zip: the D3D12 Agility runtime (`bin\D3D12\`), the DLSS and FSR DLLs and the launch scripts come from there.
+- For a standalone build, follow [the packaging instructions](design/RELEASE.md). For older overlay testing, put `larp.exe` into `LarpNeo\bin\` of a release zip: the D3D12 Agility runtime (`bin\D3D12\`), the DLSS and FSR DLLs and the launch scripts come from there.
 
 `larp_unit` (the unit tests) and the `refdiff_*` tests compare the C++ ports with outputs recorded from the Rust code; they need no game files and no GPU except the few that create a D3D12 device.
 

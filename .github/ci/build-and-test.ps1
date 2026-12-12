@@ -39,6 +39,10 @@ if ($all -or $BuildOnly -or $ConfigureOnly) {
                   '-DLARP_TRIM_FILE=OFF ' +
                   '-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ')
   }
+  if ($ForkRelease -and !$RustGpu) {
+    # The standalone Windows package has no machine-wide Visual C++ runtime prerequisite.
+    $cacheArgs += '-DCMAKE_MSVC_RUNTIME_LIBRARY:STRING=MultiThreaded '
+  }
   $rust = if ($RustGpu) { 'ON' } else { 'OFF' }
   $release = if ($ForkRelease) { 'ON' } else { 'OFF' }
   $toolchain = '1.98.1-x86_64-pc-windows-msvc'

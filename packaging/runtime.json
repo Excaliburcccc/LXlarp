@@ -1,0 +1,134 @@
+[
+  {
+    "group": "base",
+    "version": "3.4.0",
+    "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.0/SDL3-3.4.0-win32-x64.zip",
+    "sha256": "fdb00563e2a17e7125681da0e8b06afcc7e0ef7ab73b7edcd8f2f7bd0ae73d3e",
+    "files": [
+      {
+        "entry": "SDL3.dll",
+        "path": "bin/SDL3.dll",
+        "sha256": "2632e21625861a0dc106f2b1abb649e610d8be88534ba74c76a763abe5aefaa3"
+      },
+      {
+        "entry": "LICENSE.txt",
+        "path": "licenses/SDL3.txt",
+        "sha256": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127"
+      }
+    ]
+  },
+  {
+    "group": "base",
+    "version": "2.4.0",
+    "url": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/docs/license.md",
+    "sha256": "32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb",
+    "files": [
+      {
+        "path": "licenses/FidelityFX.md",
+        "sha256": "32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb"
+      }
+    ]
+  },
+  {
+    "group": "base",
+    "version": "2.4.0",
+    "url": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_dx12.dll",
+    "sha256": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
+    "files": [
+      {
+        "path": "bin/fsr/amd_fidelityfx_framegeneration_dx12.dll",
+        "sha256": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6"
+      }
+    ]
+  },
+  {
+    "group": "base",
+    "version": "2.4.0",
+    "url": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll",
+    "sha256": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
+    "files": [
+      {
+        "path": "bin/fsr/amd_fidelityfx_loader_dx12.dll",
+        "sha256": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"
+      }
+    ]
+  },
+  {
+    "group": "base",
+    "version": "2.4.0",
+    "url": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll",
+    "sha256": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
+    "files": [
+      {
+        "path": "bin/fsr/amd_fidelityfx_upscaler_dx12.dll",
+        "sha256": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"
+      }
+    ]
+  },
+  {
+    "group": "agility",
+    "version": "1.620.2",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.620.2/microsoft.direct3d.d3d12.1.620.2.nupkg",
+    "sha256": "70489669c2bbeaf318b62d72b0ac3e753d521387bfc848c9763791c4e920bfcc",
+    "files": [
+      {
+        "entry": "LICENSE.txt",
+        "path": "licenses/Agility.txt",
+        "sha256": "c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af"
+      },
+      {
+        "entry": "build/native/bin/x64/D3D12Core.dll",
+        "path": "bin/D3D12/D3D12Core.dll",
+        "sha256": "70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0"
+      }
+    ]
+  },
+  {
+    "group": "dlss",
+    "version": "310.9.16",
+    "url": "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/LICENSE.txt",
+    "sha256": "d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0",
+    "files": [
+      {
+        "path": "licenses/DLSS.txt",
+        "sha256": "d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0"
+      }
+    ]
+  },
+  {
+    "group": "dlss",
+    "version": "310.9.16",
+    "url": "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlss.dll",
+    "sha256": "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",
+    "files": [
+      {
+        "path": "bin/dlss/nvngx_dlss.dll",
+        "sha256": "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e"
+      }
+    ]
+  },
+  {
+    "group": "dlss",
+    "version": "310.9.16",
+    "url": "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlssd.dll",
+    "sha256": "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",
+    "files": [
+      {
+        "path": "bin/dlss/nvngx_dlssd.dll",
+        "sha256": "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee"
+      }
+    ]
+  },
+  {
+    "group": "dlss",
+    "version": "310.9.16",
+    "url": "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlssg.dll",
+    "sha256": "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7",
+    "files": [
+      {
+        "path": "bin/dlss/nvngx_dlssg.dll",
+        "sha256": "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7"
+      }
+    ]
+  }
+]

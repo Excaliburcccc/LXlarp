@@ -185,7 +185,7 @@ void page_play(Build& b, const State& s, const Result<LaunchPlan>& plan) {
          static_cast<int>(s.input), kInputNotes[static_cast<usize>(s.input)]);
   b.check("play:intro", "Keep the game's intro video", s.intro);
   b.dim("Play starts bin\\larp.exe exactly as series-x.cmd and series-s.cmd do: the same options.ini, the same "
-        "variables, the same log (logs\\play.log). Those launchers keep working without this program.");
+        "variables, the same log (logs\\play.log). Choose Play or use the command files.");
 }
 
 std::string_view where_name(Where where) {
@@ -494,7 +494,11 @@ void App::load() {
 
   s.title.reset();
   s.title_error = "bin\\launch.ps1 is not in this folder; Play takes the game's program name from it.";
-  if (const std::optional<std::string> script = text_of(root / L"bin" / L"launch.ps1")) {
+  // Standalone packages do not ship or parse launch scripts. Preserve script discovery for older layouts.
+  if (s.build.starts_with("lxlarp-") && is_file(root / L"bin" / L"standalone.txt")) {
+    s.title = TitleFacts{L"game_scarlett_master.exe", L"-skipToIIS"};
+    s.title_error.clear();
+  } else if (const std::optional<std::string> script = text_of(root / L"bin" / L"launch.ps1")) {
     if (Result<TitleFacts> facts = title_facts(*script)) s.title = std::move(*facts);
     else s.title_error = facts.error();
   }
@@ -538,7 +542,7 @@ void App::load() {
 }
 
 Result<LaunchPlan> App::plan() const {
-  if (!s.have_program) return fail("bin\\larp.exe is not in this folder: put the launcher into the LarpNeo folder.");
+  if (!s.have_program) return fail("bin\\larp.exe is not in this folder: put the launcher into the LXlarp folder.");
   if (!s.package_error.empty()) return fail(s.package_error);
   if (!s.title) return fail(s.title_error);
   if (!s.options_error.empty()) return fail(s.options_error);
@@ -669,7 +673,7 @@ Result<Path> App::use_game_folder(const Path& picked) {
     return refused(std::format("{} is not in {}, above it or in the folders in it. The game folder was left as it "
                                "was: choose the folder that has {} in it.",
                                utf8(program), utf8(picked), utf8(program)));
-  // As configure.cmd writes it: the folder on the first line, UTF-8.
+  // Store the folder on the first line as UTF-8.
   if (Result<void> done = write_file(s.root / L"game-dir.txt", "\xEF\xBB\xBF" + utf8(*found) + "\r\n"); !done)
     return refused(std::format("The game folder could not be kept: {}.", done.error()));
   load();
