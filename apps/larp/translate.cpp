@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -347,8 +348,12 @@ int run(const TranslateArgs& args, std::FILE* out, std::FILE* err) {
   std::mutex total_mu;
   Tally total;
   total.list = args.list;
+  // A worker whose validator does not load stops the run: --validate asked for every program to be validated.
+  std::atomic<bool> stopped{false};
+  std::string validator_error;
 
   const auto scan_file = [&](const Path& path) {
+    if (stopped) return;
     std::error_code ec;
     const u64 file_size = std::filesystem::file_size(path, ec);
     if (ec || file_size > kMaxFile) return;
@@ -363,48 +368,63 @@ int run(const TranslateArgs& args, std::FILE* out, std::FILE* err) {
 
     const std::string path_str = utf8(path);
     std::atomic<usize> next{0};
+    const auto work = [&] {
+      Tally local;
+      local.list = args.list;
+      std::optional<shader::emit::Validator> val;
+      if (args.validate) {
+        auto loaded = shader::emit::Validator::load(dll ? std::optional<std::wstring_view>(*dll) : std::nullopt);
+        if (!loaded) {
+          std::lock_guard lock(total_mu);
+          if (!stopped.exchange(true)) validator_error = loaded.error();
+          return;
+        }
+        val.emplace(std::move(*loaded));
+      }
+      while (!stopped.load(std::memory_order_relaxed)) {
+        const usize idx = next.fetch_add(1, std::memory_order_relaxed);
+        if (idx >= jobs.size()) break;
+        translate_one(jobs[idx], path_str, seen_mu, seen, local, val);
+      }
+      std::lock_guard lock(total_mu);
+      total.merge(std::move(local));
+    };
+    // jthreads: a worker that cannot start leaves those started joined, not terminating the process; the ones that
+    // did start (or this thread, with none) take the jobs.
     const usize worker_count = std::min(threads, jobs.size());
-    std::vector<std::thread> workers;
+    std::vector<std::jthread> workers;
     workers.reserve(worker_count);
     for (usize w = 0; w < worker_count; ++w) {
-      workers.emplace_back([&] {
-        Tally local;
-        local.list = args.list;
-        std::optional<shader::emit::Validator> val;
-        if (args.validate) {
-          if (auto loaded =
-                  shader::emit::Validator::load(dll ? std::optional<std::wstring_view>(*dll) : std::nullopt)) {
-            val.emplace(std::move(*loaded));
-          }
-        }
-        while (true) {
-          const usize idx = next.fetch_add(1, std::memory_order_relaxed);
-          if (idx >= jobs.size()) break;
-          translate_one(jobs[idx], path_str, seen_mu, seen, local, val);
-        }
-        std::lock_guard lock(total_mu);
-        total.merge(std::move(local));
-      });
+      try {
+        workers.emplace_back(work);
+      } catch (const std::system_error&) {
+        break;
+      }
     }
-    for (std::thread& w : workers) w.join();
+    if (workers.empty()) work();
   };
 
   for (const Path& root : *roots) {
     std::error_code ec;
     if (std::filesystem::is_regular_file(root, ec) && !ec) {
       scan_file(root);
+      if (stopped) break;
       continue;
     }
     std::filesystem::recursive_directory_iterator it(
         root, std::filesystem::directory_options::skip_permission_denied, ec);
     const std::filesystem::recursive_directory_iterator end;
-    while (!ec && it != end) {
+    while (!ec && it != end && !stopped) {
       std::error_code f_ec;
       if (it->is_regular_file(f_ec) && !f_ec) scan_file(it->path());
       it.increment(ec);
     }
   }
 
+  if (stopped) {
+    write_line(err, std::format("Error: {}", validator_error));
+    return 1;
+  }
   write_line(out, std::format("containers   {} ({} duplicates skipped)", total.containers, total.duplicates));
   write_line(out, std::format("DXIL         {} emitted of {} vertex and pixel programs; {} validated", total.emitted,
                               total.emit_programs, total.validated));
