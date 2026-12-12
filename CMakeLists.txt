@@ -537,6 +537,7 @@ larp_library(larp_hle
   src/hle/modules/gameinput/touchpad.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/mapmouse_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/mousehook_win.cpp>
+  $<$<PLATFORM_ID:Windows>:src/hle/vehicle_win.cpp>
   src/hle/inputnames.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/modules/media_win.cpp>
   src/hle/rainrange.cpp
@@ -891,6 +892,7 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/shader_info_test.cpp apps/larp/shader_info.cpp)
   target_sources(larp_unit PRIVATE tests/unit/apps/advisor_test.cpp apps/larp/advisor.cpp)
   target_sources(larp_unit PRIVATE tests/unit/hle/gameinput_touchpad_test.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/hle/vehicle_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/slotfree_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_install_test.cpp)
