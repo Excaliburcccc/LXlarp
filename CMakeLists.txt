@@ -902,6 +902,8 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/hle/controls_writer_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/shader/emit_host_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/hle/sound_class_test.cpp)
+  # emit/buffer_tests.rs: typed buffer accesses, on the CPU and on the host GPU and WARP.
+  target_sources(larp_unit PRIVATE tests/unit/shader/emit_buffer_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/slotfree_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_install_test.cpp)
