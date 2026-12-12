@@ -7,7 +7,7 @@ namespace larp::app {
 
 namespace {
 
-constexpr std::array<std::string_view, 2> kRustOnly = {"shader-info", "translate"};
+constexpr std::array<std::string_view, 1> kRustOnly = {"translate"};
 
 std::unexpected<std::string> fail(std::string text) { return std::unexpected<std::string>(std::move(text)); }
 
@@ -101,6 +101,18 @@ std::expected<CensusArgs, std::string> parse_census(std::span<const std::string>
       out.strict = true;
     } else if (arg == "--missing") {
       out.missing = true;
+  return out;
+}
+
+// `larp shader-info [--verbose] [--disasm] [PATHS]...`
+std::expected<ShaderInfoArgs, std::string> parse_shader_info(std::span<const std::string> args) {
+  ShaderInfoArgs out;
+  for (usize i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--verbose") {
+      out.verbose = true;
+    } else if (arg == "--disasm") {
+      out.disasm = true;
     } else if (arg.starts_with("--")) {
       return fail("error: unexpected argument '" + std::string(arg) + "' found");
     } else {
@@ -128,6 +140,9 @@ std::expected<LibExportsArgs, std::string> parse_lib_exports(std::span<const std
     }
   }
   if (!have_lib) return fail("error: the following required arguments were not provided:\n  <LIB>");
+  return out;
+}
+
   return out;
 }
 
@@ -172,6 +187,8 @@ std::string_view usage() noexcept {
          "            larp census [--strict] [--missing] [PATHS]...\n"
          "  lib-exports  List the dll!export pairs a COFF import library describes\n"
          "            larp lib-exports <LIB> [--list]\n"
+         "  shader-info  Find shader containers in files or directories and report their layout\n"
+         "            larp shader-info [--verbose] [--disasm] [PATHS]...\n"
          "\n"
          "Options:\n"
          "      --lang <TAG>  Display language (e.g. en, de, fr, es, pl, pt-BR, ru, tr, zh-CN, zh-TW, auto)\n"
@@ -245,6 +262,14 @@ std::expected<Cli, std::string> parse(std::span<const std::string> args) {
     if (!parsed) return fail(std::move(parsed.error()));
     cli.command = Command::LibExports;
     cli.lib_exports = std::move(*parsed);
+    return cli;
+  }
+  if (command == "shader-info") {
+    if (args.size() > 1 && (args[1] == "--help" || args[1] == "-h")) return cli;
+    auto parsed = parse_shader_info(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::ShaderInfo;
+    cli.shader_info = std::move(*parsed);
     return cli;
   }
   for (const std::string_view rust : kRustOnly) {
