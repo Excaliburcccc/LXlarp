@@ -265,10 +265,10 @@ target_sources(larp_gpu PRIVATE src/gpu/mvfg_hlsl.cpp $<$<PLATFORM_ID:Windows>:s
 # slfg.rs part 1 (gpu-mods-b slfg1, frame generation f6a): Streamline's load, slInit and the device hand-over.
 target_sources(larp_gpu PRIVATE $<$<PLATFORM_ID:Windows>:src/gpu/slfg.cpp> $<$<PLATFORM_ID:Windows>:src/gpu/slfg_win.cpp>)
 # The C++ GPU layer behind the runtime (host-21, gpu-mods-c-h21a): its GpuEntry and the runtime's callbacks; larp
-# calls it only when built with LARP_CPP_GPU and started with LARP_GPU=cpp (cmake/RustGpu.cmake).
+# selects it whenever LARP_CPP_GPU is enabled (cmake/RustGpu.cmake).
 target_sources(larp_gpu PRIVATE $<$<PLATFORM_ID:Windows>:src/gpu/switch_entry_win.cpp>)
 # The C++ GPU layer's switch-on (gpu-mods-b-sw): part a's install order, the translator's table, the runtime's;
-# called only with LARP_GPU=cpp (nothing in the app calls it yet: host-21).
+# install_gpu sets LARP_GPU=cpp before this runs.
 target_sources(larp_gpu PRIVATE $<$<PLATFORM_ID:Windows>:src/gpu/switch_on_win.cpp>)
 # SWITCH-ON part j section 4 (gpu-mods-b sw2*): the entries the modules leave for host-21, filled by switch_on.
 target_sources(larp_gpu PRIVATE $<$<PLATFORM_ID:Windows>:src/gpu/switch_hooks_win.cpp>)
@@ -651,7 +651,25 @@ if(WIN32)
   # The names in effect (also read by cmake/RustGpu.cmake).
   set(LARP_BUILD_IN_EFFECT "${LARP_BUILD}")
   set(LARP_BUILD_TITLE_IN_EFFECT "${LARP_BUILD_TITLE}")
-  if(NEO_RELEASE)
+  option(LXLARP_RELEASE "Use the fork's VERSION for the executable and launcher package" OFF)
+  if(LXLARP_RELEASE)
+    if(NEO_RELEASE OR NOT LARP_BUILD STREQUAL "" OR NOT LARP_BUILD_TITLE STREQUAL "")
+      message(FATAL_ERROR "LXLARP_RELEASE cannot be combined with Neo or custom build names")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/VERSION")
+    file(READ "${PROJECT_SOURCE_DIR}/VERSION" lx_version)
+    string(STRIP "${lx_version}" lx_version)
+    if(NOT lx_version MATCHES "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")
+      message(FATAL_ERROR "VERSION must contain major.minor.patch without leading zeroes")
+    endif()
+    foreach(part IN ITEMS "${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}" "${CMAKE_MATCH_3}")
+      if(part GREATER 999999)
+        message(FATAL_ERROR "VERSION components must fit six digits")
+      endif()
+    endforeach()
+    set(LARP_BUILD_IN_EFFECT "lxlarp-${lx_version}")
+    set(LARP_BUILD_TITLE_IN_EFFECT "v${lx_version}")
+  elseif(NEO_RELEASE)
     if(LARP_BUILD_IN_EFFECT STREQUAL "")
       set(LARP_BUILD_IN_EFFECT "neo-t${NEO_TEST}")
     endif()

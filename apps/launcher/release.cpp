@@ -1,5 +1,7 @@
 #include "release.h"
 
+#include <array>
+#include <charconv>
 #include <format>
 #include <memory>
 #include <utility>
@@ -9,6 +11,26 @@
 namespace larp::launcher {
 
 namespace {
+
+using Version = std::array<u32, 3>;
+
+std::optional<Version> fork_version(std::string_view tag) noexcept {
+  constexpr std::string_view prefix = "lxlarp-";
+  if (!tag.starts_with(prefix)) return std::nullopt;
+  tag.remove_prefix(prefix.size());
+  Version version{};
+  for (usize i = 0; i < version.size(); ++i) {
+    const auto dot = tag.find('.');
+    if ((dot == tag.npos) != (i == version.size() - 1)) return std::nullopt;
+    const auto part = tag.substr(0, dot);
+    if (part.empty() || part.size() > 6 || (part.size() > 1 && part.front() == '0')) return std::nullopt;
+    const auto* end = part.data() + part.size();
+    const auto result = std::from_chars(part.data(), end, version[i]);
+    if (result.ec != std::errc{} || result.ptr != end) return std::nullopt;
+    if (dot != tag.npos) tag.remove_prefix(dot + 1);
+  }
+  return version;
+}
 
 // A small JSON reader: the whole value as a tree. Numbers are kept as their text.
 struct Json {
@@ -235,6 +257,15 @@ Result<std::vector<Release>> parse_releases(std::string_view json) {
 
 std::optional<Release> newest_release(const std::vector<Release>& releases) {
   const Release* best = nullptr;
+  std::optional<Version> highest;
+  for (const Release& r : releases) {
+    if (auto v = fork_version(r.tag); v && (!highest || *v > *highest)) {
+      highest = v;
+      best = &r;
+    }
+  }
+  if (best) return *best;
+  // Older packages only know Neo test numbers.
   u32 best_number = 0;
   for (const Release& r : releases) {
     const std::optional<u32> n = test_number_of(r.tag);
@@ -249,6 +280,11 @@ std::optional<Release> newest_release(const std::vector<Release>& releases) {
 }
 
 Newer is_newer(const Release& release, std::string_view installed_build) noexcept {
+  if (auto candidate = fork_version(release.tag)) {
+    const auto installed = fork_version(installed_build);
+    if (!installed) return Newer::Unknown;
+    return *candidate > *installed ? Newer::Yes : Newer::No;
+  }
   const std::optional<u32> theirs = test_number_of(release.tag);
   const std::optional<u32> ours = test_number_of(installed_build);
   if (!theirs || !ours) return Newer::Unknown;

@@ -1,0 +1,58 @@
+name: Release checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  optimized:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [native, rust-linked]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: ${{ matrix.runtime == 'rust-linked' }}
+      - name: Install pinned Rust toolchain
+        if: matrix.runtime == 'rust-linked'
+        run: rustup toolchain install 1.98.1-x86_64-pc-windows-msvc --profile minimal
+      - name: Compile and run unit and reference tests
+        shell: pwsh
+        run: |
+          $linked = '${{ matrix.runtime }}' -eq 'rust-linked'
+          .github/ci/build-and-test.ps1 -Bin "$env:RUNNER_TEMP\build" -Configuration RelWithDebInfo -ForkRelease -RustGpu:$linked -FetchRust:$linked
+      - name: Verify native overlay and checksum
+        if: matrix.runtime == 'native'
+        shell: pwsh
+        run: |
+          tools/package-overlay.ps1 -Bin "$env:RUNNER_TEMP\build" -Output "$env:RUNNER_TEMP\dist"
+          $zip = Get-Item "$env:RUNNER_TEMP\dist\*.zip"
+          if ((Get-Content "$($zip.FullName).sha256") -ne "$((Get-FileHash $zip.FullName).Hash)  $($zip.Name)") {
+            throw 'Overlay checksum mismatch'
+          }
+          $tag = 'lxlarp-' + (Get-Content VERSION -Raw).Trim()
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+          try {
+            $expected = 'BUILD.txt','bin/package.txt','bin/larp.exe','LarpNeo.exe','LICENSE','THIRD-PARTY-NOTICES.md'
+            if (Compare-Object ($expected | ForEach-Object { "LarpNeo/$_" }) $archive.Entries.FullName -CaseSensitive) {
+              throw 'Unexpected overlay contents'
+            }
+          } finally { $archive.Dispose() }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$env:RUNNER_TEMP\check"
+          $root = "$env:RUNNER_TEMP\check\LarpNeo"
+          if ((Get-Content "$root\bin\package.txt") -cne $tag -or
+              !(Select-String -Quiet -SimpleMatch "Build: $tag (" "$root\BUILD.txt")) {
+            throw 'Mismatched package markers'
+          }

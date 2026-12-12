@@ -1,12 +1,14 @@
 # CI's build and tests (.github/workflows/ci.yml); runs the same on a developer's machine:
 #   .github/ci/build-and-test.ps1 -Bin <build folder> [-BuildOnly | -Unit | -Refdiff] [-UseSccache]
 # With no switch it does all three. The build runs inside vcvars64 with the newest Windows SDK added
-# (as build.ps1 does), Debug, without the Rust GPU layer.
+# (as build.ps1 does). Defaults to Debug without Rust. Use separate build directories per configuration.
 #
 # larp_unit is run directly, not through ctest: a test that already fails on main is listed in
 # known-failures.txt and does not fail the job; any other failure does, and so does a run that ends
 # without its summary line (a crash). A listed test that passes is reported, so the list stays honest.
-param([Parameter(Mandatory)][string]$Bin, [switch]$BuildOnly, [switch]$Unit, [switch]$Refdiff, [switch]$UseSccache)
+param([Parameter(Mandatory)][string]$Bin, [switch]$BuildOnly, [switch]$Unit, [switch]$Refdiff, [switch]$UseSccache,
+      [ValidateSet('Debug','RelWithDebInfo')][string]$Configuration = 'Debug',
+      [switch]$RustGpu, [switch]$ForkRelease, [switch]$FetchRust, [switch]$ConfigureOnly)
 $ErrorActionPreference = 'Stop'
 $all = -not ($BuildOnly -or $Unit -or $Refdiff)
 $src = (Resolve-Path "$PSScriptRoot\..\..").Path
@@ -27,7 +29,8 @@ function Invoke-InVs([string]$command) {
   if ($LASTEXITCODE -ne 0) { throw "failed ($LASTEXITCODE): $command" }
 }
 
-if ($all -or $BuildOnly) {
+if ($FetchRust -and !$RustGpu) { throw 'FetchRust requires RustGpu' }
+if ($all -or $BuildOnly -or $ConfigureOnly) {
   $cacheArgs = ''
   if ($UseSccache) {
     # sccache cannot cache MSVC /Zi (shared PDB via mspdbsrv) and misparses /d1trimfile: as a second input file;
@@ -36,8 +39,23 @@ if ($all -or $BuildOnly) {
                   '-DLARP_TRIM_FILE=OFF ' +
                   '-DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache ')
   }
-  Invoke-InVs ("cmake -S `"$src`" -B `"$Bin`" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=cl " +
-               "$cacheArgs-DLARP_RUST_GPU=OFF && cmake --build `"$Bin`" -- -k 0")  # -k 0: every failing file, not only the first
+  $rust = if ($RustGpu) { 'ON' } else { 'OFF' }
+  $release = if ($ForkRelease) { 'ON' } else { 'OFF' }
+  $toolchain = '1.98.1-x86_64-pc-windows-msvc'
+  Invoke-InVs ("cmake -S `"$src`" -B `"$Bin`" -G Ninja -DCMAKE_BUILD_TYPE=$Configuration -DCMAKE_CXX_COMPILER=cl " +
+               "$cacheArgs-DLARP_RUST_GPU=$rust -DLXLARP_RELEASE=$release -DLARP_RUST_TOOLCHAIN=$toolchain")
+  if ($RustGpu) {
+    $manifest = Join-Path (Split-Path (Resolve-Path $Bin).Path) 'ffi-manifest-rel\Cargo.toml'
+    if (!(Test-Path $manifest) -or !(Select-String -Quiet -SimpleMatch 'larp_gpu_ffi_build' "$Bin\build.ninja")) {
+      throw 'Expected the release Rust bridge. Check Cargo and the third_party/larp submodule.'
+    }
+    if ($FetchRust) {
+      cargo "+$toolchain" fetch --manifest-path $manifest --target x86_64-pc-windows-msvc
+      if ($LASTEXITCODE) { throw 'Cargo fetch failed' }
+    }
+  }
+  if ($ConfigureOnly) { return }
+  Invoke-InVs "cmake --build `"$Bin`" -- -k 0"
 }
 
 if ($all -or $Unit) {

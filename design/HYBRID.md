@@ -1,13 +1,28 @@
-# Hybrid build: the Rust GPU layer under the C++ runtime
+# Runtime selection and the Rust bridge
 
-The C++ `larp.exe` runs titles before the C++ GPU port is finished: the Rust
-`larp-gpu` (the released source by default, or the pinned reference in
-`ref/src`; see "Which Rust source the bridge builds against") is linked into it
-as a static library behind a C ABI, and answers everything the C++ side has
-not taken over yet. Parts move from Rust to C++ one at a time (strangler
-fig); the hybrid is the default `larp.exe` until the last one has moved.
+## Current Windows builds since Test 7
 
-## What is Rust, what is C++
+| Configuration | Renderer and shader translator | Runtime dependencies |
+|---|---|---|
+| Default MSVC with Cargo and the submodule | C++ | Native libopus, Rust bridge linked for heap services |
+| `LARP_RUST_GPU=OFF`, `LARP_CPP_GPU=ON` | C++ | Native libopus and mimalloc, no Cargo |
+| `LARP_CPP_GPU=OFF`, `LARP_RUST_GPU=ON` | Rust | Rust bridge and matching source |
+| `LARP_RUST_SRC=amd` | Rust | AMD checkout and bridge required, CMake disables the C++ GPU |
+
+[Build selection](../cmake/RustGpu.cmake) and runtime dispatch are separate.
+When compiled in, the C++ renderer takes precedence. [The linked entry point](../src/ffi/rust_gpu_app.cpp)
+and [the native entry point](../apps/larp/gpu.cpp) set `LARP_GPU=cpp` before installing the layer.
+A different environment value cannot switch that executable to Rust.
+The [import table](../apps/larp/imports.cpp) selects runtime services separately.
+
+[Release checks](RELEASE.md) exercise both NVIDIA linkage configurations. Neither checks AMD hardware or gameplay.
+
+## Historical bridge design
+
+The remaining sections describe the original migration and Rust backend.
+For current defaults and selection use the table above.
+
+### Original module split
 
 | Part | Runs as | Where |
 |---|---|---|

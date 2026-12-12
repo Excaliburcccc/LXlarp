@@ -30,10 +30,10 @@ struct Release {
 // The releases of the answer that are not drafts, in its order (GitHub lists the newest first).
 [[nodiscard]] Result<std::vector<Release>> parse_releases(std::string_view json);
 
-// The one to show: among the Neo tests (tags `neo-t<N>`) the highest N; without any, the first listed.
+// Prefer the highest lxlarp-X.Y.Z, then the highest legacy Neo test, then the first listed.
 [[nodiscard]] std::optional<Release> newest_release(const std::vector<Release>& releases);
 
-// What to say of it beside the build that is installed (BUILD.txt's `neo-t<N>`; empty when unknown).
+// What to say of it beside the build that is installed (BUILD.txt, within one release family).
 enum class Newer : unsigned char { Yes, No, Unknown };
 [[nodiscard]] Newer is_newer(const Release& release, std::string_view installed_build) noexcept;
 
