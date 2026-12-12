@@ -105,7 +105,6 @@ void set_create_calls(const CreateCalls& calls) noexcept {
   take(m.samplers_prime, calls.samplers_prime);
   take(m.tdr_log, calls.tdr_log);
   take(m.set_host_max_wave, calls.set_host_max_wave);
-  take(m.set_host_nvidia, calls.set_host_nvidia);
   take(m.info_queue, calls.info_queue);
   take(m.create_queue, calls.create_queue);
   take(m.create_fence, calls.create_fence);
@@ -113,6 +112,7 @@ void set_create_calls(const CreateCalls& calls) noexcept {
   take(m.rtv_size, calls.rtv_size);
   take(m.factory4, calls.factory4);
   take(m.adapter_by_luid, calls.adapter_by_luid);
+  take(m.adapter_found, calls.adapter_found);
   take(m.pipeline_identity, calls.pipeline_identity);
   take(m.set_windows_identity, calls.set_windows_identity);
   take(m.require_shader_caps, calls.require_shader_caps);
@@ -210,9 +210,6 @@ std::expected<std::unique_ptr<Host>, WinError> create() {
   c.samplers_prime(dev);
   c.tdr_log();
   // The widest wave the GPU runs.
-  // NVIDIA's graphics stages read user data at rows the driver cannot know (larp_shader's kUserZero), whichever
-  // way the device was chosen.
-  if (c.set_host_nvidia != nullptr) c.set_host_nvidia(dev);
   Features o1;
   if (const i32 hr = device_calls().check_feature(dev, Feature::Options1, &o1); hr >= 0) {
     say(Level::Info, std::format("host device: wave lanes min={} max={}", o1.wave_min, o1.wave_max));
@@ -261,6 +258,7 @@ std::expected<std::unique_ptr<Host>, WinError> create() {
       factory.p = nullptr;
     }
   }  // The factory goes here, as the Rust's closure drops it.
+  if (c.adapter_found != nullptr) c.adapter_found(adapter.p);
   if (native) c.set_windows_identity(adapter.p == nullptr ? nullptr : c.pipeline_identity(adapter.p, pix));
   say(Level::Info, "host device: D3D12 device made");
   auto host = std::make_unique<Host>();

@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "larp/gpu/host_report.h"
-#include "larp/gpu/pipeline.h"
 
 namespace larp::gpu::host {
 
@@ -207,11 +206,11 @@ void Meter::frame_at(void* hwnd, i64 now) {
   const f64 fps = fr / secs_f64(elapsed);
   const f64 ms = secs_f64(elapsed) * 1000.0 / fr;
   const f64 draws = static_cast<f64>(drawn_now - drawn) / fr;
-  // Gameplay frames for the pipelines' waits in play (upstream #2673).
+  // (upstream-open/0208) The pipeline maker learns whether these frames were of play.
   if (draws >= 500.0) {
-    pipeline::note_gameplay_frames(frames);
+    side(Side::PipelineGameplayFrames, fr);
   } else {
-    pipeline::note_non_gameplay_window();
+    side(Side::PipelineNonGameplayWindow, 0);
   }
   since = now;
   frames = 0;
@@ -385,6 +384,8 @@ void Meter::frame_at(void* hwnd, i64 now) {
     if (table().video_memory_groups)
       if (const auto groups = table().video_memory_groups()) say(Level::Info, card_memory_line(*groups));
     side(Side::ReflexLine, 0);
+    // (upstream-open/0207)
+    side(Side::RecordPriorityLine, 0);
     side(Side::CardzonesReport, 0);
     side(Side::MemoryLine, 0);
     side(Side::EveryReport, 0);

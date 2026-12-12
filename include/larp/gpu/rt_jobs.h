@@ -194,6 +194,8 @@ struct JobCalls {
   void (*dispatch)(const list::HostList* list, u32 x, u32 y, u32 z) = nullptr;
   // HostList::noted_barrier, keep(resource), hold of two ranges, scratch(len) (none: no upload memory).
   void (*noted_barrier)(const list::HostList* list) = nullptr;
+  // HostList::note_rt_write (upstream #5507): the list writes ray-tracing structures or the positions' pool.
+  void (*note_rt_write)(const list::HostList* list) = nullptr;
   void (*keep)(const list::HostList* list, const HostRef& resource) = nullptr;
   void (*hold_ranges)(const list::HostList* list, std::array<std::shared_ptr<Range>, 2> ranges) = nullptr;
   std::optional<std::pair<u64, u8*>> (*scratch)(const list::HostList* list, u64 len) = nullptr;

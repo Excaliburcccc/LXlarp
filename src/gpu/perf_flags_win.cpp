@@ -120,6 +120,11 @@ u8 record_priority_if_read() noexcept {
   return m == 255 ? 0 : m;
 }
 
+bool opt_copy_feeder() {
+  static const bool on = read("LARP_OPT_COPY_FEEDER", "fed heap copies sent between submissions");
+  return answer(Flag::OptCopyFeeder, on);
+}
+
 namespace detail {
 void force_record_priority(std::optional<u8> mode) noexcept {
   g_record_priority_forced.store(mode ? static_cast<u8>(*mode + 1) : u8{0}, std::memory_order_relaxed);

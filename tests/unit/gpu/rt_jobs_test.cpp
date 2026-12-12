@@ -226,6 +226,7 @@ TEST(gpu_rt_jobs_copied_notes_an_rt_write) {
     return true;
   };
   j.list4 = [](const ls::HostList*) -> void* { return reinterpret_cast<void*>(usize{0x44}); };
+  j.note_rt_write = [](const ls::HostList* l) { l->note_rt_write(); };
   rt::set_job_calls(j);
   // No source: ends before recording.
   rt::copied(0x7000, 0x200, 0x300, rt::kCopyClone);

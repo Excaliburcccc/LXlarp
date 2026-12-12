@@ -282,6 +282,11 @@ TEST(gpu_mips_a_whole_handle_is_read_detiled_and_shown) {
 
 TEST(gpu_mips_an_in_place_handle_grows_by_a_card_copy_and_its_textures_are_kept) {
   if (!with_host()) return;
+  // The grown handle's texture must stay unmade: no premake thread makes it in the background.
+  md::set_premake_for_tests(false);
+  struct PremakeBack {
+    ~PremakeBack() { md::set_premake_for_tests(std::nullopt); }
+  } premake_back;
   const rs::Words desc = tex2d(64, 64, 28, 7);
   const rs::Words key = rs::placed_desc_key(desc);
   const auto layout = rs::placed_layout(key);

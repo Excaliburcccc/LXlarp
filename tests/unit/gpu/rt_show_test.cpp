@@ -39,6 +39,7 @@ struct Fresh {
       g_later.push_back(std::move(w));
     };
     s.make_view = [](u64, usize) { return true; };
+    s.note_rt_read = [](const larp::gpu::list::HostList* l) { l->note_rt_read(); };
     s.structure_view_at = [](u64) -> std::optional<u64> { return 0x100; };
     s.remake = [](u64 handle) { g_remade.push_back(handle); };
     s.retire_remake = [](rt::Remake) {};
