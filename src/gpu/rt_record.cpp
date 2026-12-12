@@ -446,6 +446,9 @@ bool record_jobs(const Ready& ready, const list::HostList* l, std::vector<Job> j
       return passes;
     }
   }
+  // The builds write structures and the positions' pool (upstream #5507, LXlarp++): noted past the returns for no
+  // descriptions and no scratch, as the Rust notes it.
+  if (job_calls().note_rt_write != nullptr) job_calls().note_rt_write(l);
   const u64 base = scratch_buffer ? gpu_of(scratch_buffer) : 0;
   // One barrier for the builds and the copies of the positions: both read what shaders wrote earlier on this list,
   // and a copy written again in place may have been read by a dispatch before it.
