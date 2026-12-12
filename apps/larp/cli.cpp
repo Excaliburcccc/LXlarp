@@ -101,6 +101,12 @@ std::expected<CensusArgs, std::string> parse_census(std::span<const std::string>
       out.strict = true;
     } else if (arg == "--missing") {
       out.missing = true;
+    } else if (arg.starts_with("--")) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else {
+      out.paths.emplace_back(arg);
+    }
+  }
   return out;
 }
 
@@ -140,9 +146,6 @@ std::expected<LibExportsArgs, std::string> parse_lib_exports(std::span<const std
     }
   }
   if (!have_lib) return fail("error: the following required arguments were not provided:\n  <LIB>");
-  return out;
-}
-
   return out;
 }
 
