@@ -625,6 +625,9 @@ V Lower::host_word(RootType root, u8 slot, u32 dword) {
   return user_at(index);
 }
 
+// lower.rs `user_zero_wanted` (emit.h; Neo patch upstream/0105), with its test overrides.
+static bool user_zero_wanted(HwStage stage) { return ::larp::shader::emit::detail::user_zero_wanted(stage); }
+
 // User-data dword `index`, loaded in the entry block.
 V Lower::user_at(u32 index) {
   s_.user_data = std::max(s_.user_data, index + 1);
@@ -636,14 +639,18 @@ V Lower::user_at(u32 index) {
   const usize entry = s_.entry;
   V row = s_.m.i32_const(index / 4);
   // The row plus a dword the host sets to 0 (shader::kUserZero, which says why).
-  if (!user_zero_loading_ && emit::detail::user_zero_wanted(x_.native.stage)) {
-    if (!user_zero_) {
+  if (!(user_zero_loading_ || !user_zero_wanted(x_.native.stage))) {
+    V zero;
+    if (user_zero_) {
+      zero = *user_zero_;
+    } else {
       user_zero_loading_ = true;
       const V z = host_word(static_cast<RootType>(shader::kUserZero), 0, 0);
       user_zero_loading_ = false;
       user_zero_ = z;
+      zero = z;
     }
-    row = s_.m.bin(entry, Bin::Add, row, *user_zero_);
+    row = s_.m.bin(entry, Bin::Add, row, zero);
   }
   const V r = s_.op(entry, "cbufferLoadLegacy.i32", Attr::ReadOnly, s_.t.cbuf_ret, 59, {h, row});
   return s_.m.extract(entry, r, index % 4);

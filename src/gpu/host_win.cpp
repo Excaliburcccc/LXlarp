@@ -18,6 +18,7 @@
 #include "larp/gpu/host_adapter.h"
 #include "larp/gpu/pipeline.h"
 #include "larp/gpu/pipeline_parts.h"
+#include "larp/gpu/pix_module.h"
 #include "larp/gpu/tdr.h"
 #include "larp/shader/emit/emit.h"
 
@@ -125,11 +126,9 @@ i32 real_adapter_by_luid(void* factory, Luid luid, void** out) {
 CreateCalls real_create_calls() noexcept {
   CreateCalls c;
   c.prepare_host = [] { pipeline::prepare_host(); };
-  // pix's load and capture checks, Streamline and the native pipelines' identity have no C++ port yet: until they
-  // do (host-21), nothing of them runs here.
-  c.pix_load = [] {};
-  c.pix_capturing = [] { return false; };
-  c.pix_mark_attached = [] {};
+  c.pix_load = [] { pix::own::load(); };
+  c.pix_capturing = [] { return pix::own::capturing(); };
+  c.pix_mark_attached = [] { pix::own::mark_attached(); };
   c.debug_on = real_debug_on;
   c.gbv_on = real_gbv_on;
   c.dred_on = real_dred_on;
@@ -159,21 +158,6 @@ CreateCalls real_create_calls() noexcept {
   c.samplers_prime = [](ID3D12Device* device) { pipeline::samplers::prime(device); };
   c.tdr_log = [] { tdr::log(); };
   c.set_host_max_wave = [](u32 lanes) { shader::emit::set_host_max_wave(lanes); };
-  c.set_host_nvidia = [](ID3D12Device* device) {
-    const LUID l = device->GetAdapterLuid();
-    void* factory = nullptr;
-    bool nvidia = false;
-    if (real_factory4(&factory) >= 0 && factory != nullptr) {
-      void* adapter = nullptr;
-      if (real_adapter_by_luid(factory, Luid{l.LowPart, l.HighPart}, &adapter) >= 0 && adapter != nullptr) {
-        DXGI_ADAPTER_DESC1 desc{};
-        nvidia = static_cast<IDXGIAdapter3*>(adapter)->GetDesc1(&desc) >= 0 && desc.VendorId == 0x10de;
-        static_cast<IUnknown*>(adapter)->Release();
-      }
-      static_cast<IUnknown*>(factory)->Release();
-    }
-    shader::emit::set_host_nvidia(nvidia);
-  };
   c.info_queue = [](ID3D12Device* device, void** out) -> i32 {
     *out = nullptr;
     return device->QueryInterface(__uuidof(ID3D12InfoQueue), out);

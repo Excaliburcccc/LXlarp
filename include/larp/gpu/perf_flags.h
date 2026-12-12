@@ -38,6 +38,8 @@ namespace larp::gpu::perf_flags {
 [[nodiscard]] u8 record_priority_if_read() noexcept;
 // The mode a value of LARP_OPT_RECORD_PRIORITY asks for.
 [[nodiscard]] u8 record_priority_mode(std::optional<std::string_view> value) noexcept;
+// LARP_OPT_COPY_FEEDER: the fed heap's copies sent between submissions by a thread of their own.
+[[nodiscard]] bool opt_copy_feeder();
 
 // For tests: a switch's answer whatever the environment says (0 off, 1 on;
 // none: what the environment said). Not for the title's threads.
@@ -48,6 +50,7 @@ enum class Flag : u8 {
   OptListReuse,
   OptReleaseHeld,
   OptSkipUntouchedLists,
+  OptCopyFeeder,
   Count,
 };
 namespace detail {
