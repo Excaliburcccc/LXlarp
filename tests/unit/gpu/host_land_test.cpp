@@ -226,7 +226,12 @@ TEST(gpu_host_land_relay_wait) {
     ho::relay_wait(ho::WHY_RUN, [](const ho::Line& line) { return !line.settling; });
     back = true;
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  // Until the thread counts its settle, which relay_wait does under the line's lock on its way into the wait (a
+  // fixed sleep let a thread that started late find the line already landed and return at once).
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (stats[1].load() == settles && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
   CK(!back.load());
   ho::set_line_landing(false);
   t.join();
