@@ -125,8 +125,7 @@ inline constexpr u64 kMaxBudgetMb = 1'048'576;
 
 struct Cli {
   Command command = Command::Help;
-  // `--lang <TAG>` (global): the display language asked for. The C++ build
-  // has the English texts only; the tag is taken and said by `config`.
+  // `--lang <TAG>` (global): the display language asked for; i18n::initialize selects it at start (main).
   std::optional<std::string> lang;
   RunArgs run;
   NvProfileArgs nv_profile;
