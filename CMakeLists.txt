@@ -46,6 +46,27 @@ if(MSVC)
   endforeach()
 endif()
 
+# libopus 1.5.2 (BSD-3-Clause, third_party/opus, Test 7's copy from downloads.xiph.org, sha256 65c1d2f7...7ce1): Opus audio decoding for xapu.dll (formats/opus.h,
+# hle/modules/apu.h) in every build, in place of the Rust bridge's opus-pure crate (LXlarp++ #47); the one copy that
+# cmake/NativeRuntime.cmake also links. Added before our warning flags, as Zydis.
+set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_DRED OFF CACHE BOOL "" FORCE)
+set(OPUS_DEEP_PLC OFF CACHE BOOL "" FORCE)
+set(OPUS_OSCE OFF CACHE BOOL "" FORCE)
+set(OPUS_ENABLE_FLOAT_API ON CACHE BOOL "" FORCE)
+set(OPUS_FIXED_POINT OFF CACHE BOOL "" FORCE)
+set(larp_saved_build_testing "${BUILD_TESTING}")
+set(BUILD_TESTING OFF)
+add_subdirectory(third_party/opus EXCLUDE_FROM_ALL SYSTEM)
+set(BUILD_TESTING "${larp_saved_build_testing}")
+if(MSVC)
+  target_compile_options(opus PRIVATE /w)
+endif()
+
 # D3D12 Memory Allocator 3.3.0 (MIT, third_party/d3d12ma, as the release's larp-gpu builds it): the heaps of
 # gpu/texheap.h. Added before our warning flags, as Zydis; its namespace is renamed so that it links beside the
 # Rust layer's own copy of it.
@@ -106,8 +127,9 @@ larp_library(larp_formats
   src/formats/xma.cpp
   src/formats/texture.cpp
   src/formats/gfx.cpp
+  src/formats/opus.cpp
   ${LARP_BCPACK_CPP})
-target_link_libraries(larp_formats PUBLIC larp_core)
+target_link_libraries(larp_formats PUBLIC larp_core PRIVATE opus)
 # Issue #28: MSVC 19.50 and later (Visual Studio 18) at /O2 build a deflate.cpp that cannot decode
 # fixed-Huffman blocks (the empty fixed block and the fixed "aaaaa" stream are refused). Its SSA optimizer
 # off for this one file makes it right; `larp run` checks the decoder at its start either way (run.cpp).
@@ -776,10 +798,19 @@ if(LARP_TESTS)
     tests/unit/formats/texture_layout_test.cpp
     tests/unit/formats/deflate_test.cpp
     tests/unit/formats/gfx_test.cpp
+    tests/unit/formats/opus_test.cpp
     tests/unit/game/prompts_test.cpp
     tests/unit/game/prompts_playstation_test.cpp)
   target_include_directories(larp_unit PRIVATE tests/unit)
   target_compile_definitions(larp_unit PRIVATE LARP_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
+  # What opus-pure decoded the corpus packets to (tools/opus-corpus), for formats/opus_test.cpp.
+  target_compile_definitions(larp_unit PRIVATE
+    LARP_OPUS_PURE_CORPUS="${PROJECT_SOURCE_DIR}/tests/unit/formats/opus_pure_corpus.bin")
+  # The C++ xapu.dll decoding through formats/opus.h against that corpus (tools/apu_smoke.cpp); not a CTest test.
+  if(WIN32)
+    add_executable(apu_smoke EXCLUDE_FROM_ALL tools/apu_smoke.cpp)
+    target_link_libraries(apu_smoke PRIVATE larp_hle larp_formats)
+  endif()
   target_link_libraries(larp_unit PRIVATE larp_core larp_pe larp_formats larp_loader larp_game larp_pipeline larp_hle larp_gpu larp_shader Zydis)
   # larp-gpu: the release's small leaves and the modules ported after them.
   target_sources(larp_unit PRIVATE tests/unit/gpu/small_leaves_test.cpp tests/unit/gpu/ownedslab_test.cpp

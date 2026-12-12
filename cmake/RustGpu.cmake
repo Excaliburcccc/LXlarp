@@ -295,11 +295,6 @@ path = \"${LARP_FFI_DIR}/src/lib.rs\""
   add_executable(rust_gpu_smoke EXCLUDE_FROM_ALL tools/rust_gpu_smoke.cpp)
   target_link_libraries(rust_gpu_smoke PRIVATE larp_rust_gpu)
 
-  # The C++ xapu.dll decoding through the bridge's Opus functions, against a
-  # corpus the crate's test writes (tools/apu_smoke.cpp); not a CTest test.
-  add_executable(apu_smoke EXCLUDE_FROM_ALL tools/apu_smoke.cpp)
-  target_link_libraries(apu_smoke PRIVATE larp_rust_gpu)
-
   if(TARGET larp)
     target_sources(larp PRIVATE src/ffi/rust_gpu_app.cpp)
     target_compile_definitions(larp PRIVATE LARP_RUST_GPU LARP_GPU_LAYER)
@@ -324,13 +319,13 @@ endif()
 
 # The C++ GPU layer alone (LARP_CPP_GPU, LARP_RUST_GPU off): larp.exe has no Rust in it. The front end calls the C++
 # layer (apps/larp/layer_cpp.h), install_gpu installs it (apps/larp/gpu.cpp), the XMem heap and the Opus decoder are
-# mimalloc and libopus (apps/larp/native_runtime.h), the Agility SDK as the Rust build has it (apps/larp/agility.cpp).
+# mimalloc (apps/larp/native_runtime.h), the Agility SDK as the Rust build has it (apps/larp/agility.cpp).
 if(LARP_CPP_GPU AND NOT LARP_RUST_GPU AND TARGET larp)
   include(${CMAKE_CURRENT_LIST_DIR}/NativeRuntime.cmake)
   target_sources(larp PRIVATE apps/larp/layer_cpp.cpp apps/larp/native_runtime.cpp apps/larp/agility.cpp)
   # LARP_RUST_SRC_RELEASE: the C++ host writes the `larp build` line itself (gpu/host.cpp), as the released layer.
   target_compile_definitions(larp PRIVATE LARP_CPP_GPU LARP_GPU_LAYER LARP_RUST_SRC_RELEASE)
-  target_link_libraries(larp PRIVATE larp_mimalloc opus)
+  target_link_libraries(larp PRIVATE larp_mimalloc)
   target_link_options(larp PRIVATE /DELAYLOAD:d3d12.dll)
   target_link_libraries(larp PRIVATE delayimp)
 endif()

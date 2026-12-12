@@ -3,12 +3,10 @@
 #include <malloc.h>
 
 #include <atomic>
-#include <climits>
 
 #include <windows.h>
 
 #include "mimalloc.h"
-#include "opus.h"
 
 namespace larp::app::native {
 
@@ -63,33 +61,6 @@ void free(void* block, std::size_t, std::size_t) noexcept {
   } else {
     _aligned_free(block);
   }
-}
-
-void* opus_new(u32 channels) noexcept {
-  if (channels != 1 && channels != 2) return nullptr;
-  int error = OPUS_OK;
-  OpusDecoder* const d = opus_decoder_create(48000, static_cast<int>(channels), &error);
-  if (error != OPUS_OK) {
-    if (d != nullptr) opus_decoder_destroy(d);
-    return nullptr;
-  }
-  return d;
-}
-
-void opus_free(void* decoder) noexcept {
-  if (decoder != nullptr) opus_decoder_destroy(static_cast<OpusDecoder*>(decoder));
-}
-
-bool opus_reset(void* decoder) noexcept {
-  return opus_decoder_ctl(static_cast<OpusDecoder*>(decoder), OPUS_RESET_STATE) == OPUS_OK;
-}
-
-i32 opus_decode(void* decoder, const u8* packet, std::size_t len, f32* pcm, std::size_t max_frames) noexcept {
-  if (len > static_cast<std::size_t>(INT_MAX) || max_frames > static_cast<std::size_t>(INT_MAX)) return -1;
-  // An empty packet is libopus's packet loss (data null); opus-pure's decode of one is the same concealment.
-  const int frames = opus_decode_float(static_cast<OpusDecoder*>(decoder), len == 0 ? nullptr : packet,
-                                       static_cast<opus_int32>(len), pcm, static_cast<int>(max_frames), 0);
-  return frames < 0 ? -1 : frames;
 }
 
 }  // namespace larp::app::native

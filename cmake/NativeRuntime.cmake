@@ -3,8 +3,7 @@
 # - mimalloc 3.3.2 (MIT, third_party/mimalloc): the sources the released larp-gpu-ffi links (libmimalloc-sys 0.1.49,
 #   c_src/mimalloc/v3: the crate without default features), one translation unit (src/static.c) with the crate's
 #   release defines;
-# - libopus 1.5.2 (BSD-3-Clause, third_party/opus, from downloads.xiph.org, sha256 65c1d2f7...7ce1): float decoder,
-#   no programs, tests, install or neural extras.
+# libopus (third_party/opus) is the top CMakeLists.txt's `opus`, which every build links (formats/opus.h).
 if(TARGET larp_mimalloc)
   return()
 endif()
@@ -17,14 +16,3 @@ if(MSVC)
   target_compile_options(larp_mimalloc PRIVATE /w)
 endif()
 
-set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
-set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
-set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
-set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
-set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
-set(OPUS_DRED OFF CACHE BOOL "" FORCE)
-set(OPUS_OSCE OFF CACHE BOOL "" FORCE)
-add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/opus ${CMAKE_BINARY_DIR}/third_party/opus EXCLUDE_FROM_ALL)
-if(MSVC)
-  target_compile_options(opus PRIVATE /w)
-endif()

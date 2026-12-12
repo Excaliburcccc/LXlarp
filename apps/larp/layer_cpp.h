@@ -5,8 +5,8 @@
 // - with it: that function, or, when this process runs on the C++ layer (cpp(): LARP_GPU=cpp), cpp_gpu::<name>,
 //   a function of the very same C signature (layer_cpp.cpp) calling the C++ module.
 //
-// Not switched (they are no part of the GPU layer): the Opus decoder, the XMem heap (larp_rs_opus_*, larp_rs_alloc,
-// larp_rs_free, larp_rs_heap), and the AMD line's own functions, which a C++ build does not have.
+// Not switched (they are no part of the GPU layer): the XMem heap (larp_rs_alloc, larp_rs_free, larp_rs_heap) and the
+// AMD line's own functions, which a C++ build does not have. (The Opus decoder is formats/opus.h's in every build.)
 #pragma once
 
 #if !defined(LARP_CPP_GPU)

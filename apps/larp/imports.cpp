@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "larp/core/log.h"
+#include "larp/formats/opus.h"
 #include "larp/hle/modules/apu.h"
 #include "larp/hle/modules/xmem.h"
 #include "larp/hle/settings.h"
@@ -92,23 +93,11 @@ std::string text_from(F&& give) {
 }
 
 #if defined(LARP_RUST_GPU)
-void* opus_create(u32 channels) { return larp_rs_opus_new(channels); }
-i32 opus_decode(void* decoder, const u8* packet, usize len, f32* pcm, usize max_frames) {
-  return larp_rs_opus_decode(decoder, packet, len, pcm, max_frames);
-}
-void opus_destroy(void* decoder) { larp_rs_opus_free(decoder); }
-bool opus_reset(void* decoder) { return larp_rs_opus_reset(decoder); }
 void* heap_alloc(size_t size, size_t align) { return larp_rs_alloc(size, align); }
 void heap_free(void* block, size_t size, size_t align) { larp_rs_free(block, size, align); }
 u8 heap_kind() { return larp_rs_heap(); }
 #else
-// The C++-only build (no Rust library): libopus and mimalloc (native_runtime.h).
-void* opus_create(u32 channels) { return native::opus_new(channels); }
-i32 opus_decode(void* decoder, const u8* packet, usize len, f32* pcm, usize max_frames) {
-  return native::opus_decode(decoder, packet, len, pcm, max_frames);
-}
-void opus_destroy(void* decoder) { native::opus_free(decoder); }
-bool opus_reset(void* decoder) { return native::opus_reset(decoder); }
+// The C++-only build (no Rust library): mimalloc (native_runtime.h).
 void* heap_alloc(size_t size, size_t align) { return native::alloc(size, align); }
 void heap_free(void* block, size_t size, size_t align) { native::free(block, size, align); }
 u8 heap_kind() { return native::heap(); }
@@ -137,6 +126,13 @@ constexpr Upscaler kUpscalers[] = {{1, 0, "DLSS"}, {2, 1, "FSR"}, {3, 3, "DittoS
 void install_runtime() {
   // The settings menu over the game: its panel, status lines and the first-person view.
   install_menu_host();
+  // Native C++ Opus decoder (libopus, formats/opus.h) for xapu.dll.
+  hle::apu::set_decoder(hle::apu::Decoder{
+      .create = &opus::create_decoder,
+      .destroy = &opus::destroy_decoder,
+      .reset = &opus::reset_decoder,
+      .decode = &opus::decode_packet,
+  });
 #if defined(LARP_GPU_LAYER)
   // XMemAllocDefault's blocks from the bridge's allocator, as the release's (std::alloc::alloc: mimalloc
   // unless LARP_SYSTEM_HEAP=1 or a build without it). LARP_XMEM_SYSTEM_HEAP=1 keeps the C runtime's heap
@@ -152,12 +148,6 @@ void install_runtime() {
                          system_heap ? "the C runtime's heap" : "the bridge's allocator",
                          heap_kind() == 1 ? "mimalloc" : "the process heap"));
   }
-  hle::apu::set_decoder(hle::apu::Decoder{
-      .create = &opus_create,
-      .destroy = &opus_destroy,
-      .reset = &opus_reset,
-      .decode = &opus_decode,
-  });
   hle::settings::set_layer(hle::settings::Layer{
       .reflex_set = &LARP_RS(reflex_set),
 #if defined(LARP_FLAVOR_AMD)
