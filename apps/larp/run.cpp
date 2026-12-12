@@ -58,9 +58,11 @@
 #include "larp/hle/mapmouse.h"
 #include "larp/hle/mousehook.h"
 #include "larp/hle/registry.h"
+#include "larp/hle/modules/bink.h"
 #include "larp/hle/resolver.h"
 #include "larp/hle/runtime.h"
 #include "larp/hle/settings.h"
+#include "larp/hle/vehicle.h"
 #include "larp/loader/crash.h"
 #include "larp/loader/hooks.h"
 #include "larp/loader/image.h"
@@ -185,11 +187,18 @@ struct LateDlls {
         fresh = std::move(*loaded);
         const hle::HleResolver hle_resolver{hle::HostPolicy(host)};
         const loader::WithTitleDlls old(hle_resolver, mapped);
-        const loader::WithTitleDlls resolver(old, fresh);
+        const loader::WithTitleDlls with_fresh(old, fresh);
+        // As at startup: Bink imports of DLLs loaded later too.
+        const hle::bink::SkipMovies resolver(with_fresh);
         for (const auto& [name, dll] : fresh) {
           say("title dll      {} at {:#x} (loaded by the title)", name, dll.base());
           const Result<BindReport> report = dll.bind_imports(resolver, policy);
-          if (!report) return std::unexpected(why(report.error()));
+          if (!report) {
+            // None of them runs; a Bink DLL among them is not the one the
+            // movie skipper serves.
+            for (const auto& f : fresh) hle::bink::forget(f.first);
+            return std::unexpected(why(report.error()));
+          }
           show(name, *report);
           set_image_path(dll.base(), title_dir / name);
         }
@@ -220,6 +229,9 @@ struct LateDlls {
         });
       }
       for (usize i = *failed + 1; i-- > 0;) fresh[i].second.detach();
+      // Before a Bink DLL among them goes: the movie skipper lets go of it, so
+      // the one a retry maps (at another address) is served in its place.
+      for (const TitleDll& d : fresh) hle::bink::forget(d.first);
       for (TitleDll& d : fresh) {
         forget_image(d.second.base());
         d.second.unload();
@@ -393,11 +405,10 @@ int run(const RunArgs& args) {
 
   const UnimplementedPolicy policy =
       args.unimplemented == Unimplemented::Trap ? UnimplementedPolicy::Trap : UnimplementedPolicy::ReturnZero;
-  // The Rust puts the title's Bink exports behind its movie skipper here
-  // (larp-hle modules/bink.rs, LARP_SKIP_BINK / LARP_SKIP_INTRO), and for
-  // DLLs loaded later in `LateDlls::load`; that module is not ported, the
-  // imports are bound as before.
-  const loader::WithTitleDlls with_dlls(resolver, dlls);
+  // The title's Bink exports go through the movie skipper when
+  // LARP_SKIP_BINK / LARP_SKIP_INTRO ask for it (bound as before otherwise).
+  const loader::WithTitleDlls with_dlls_raw(resolver, dlls);
+  const hle::bink::SkipMovies with_dlls(with_dlls_raw);
   BindReport total;
   const auto bind = [&](std::string_view name, const LoadedImage& what) -> bool {
     Result<BindReport> report = what.bind_imports(with_dlls, policy);
@@ -513,10 +524,10 @@ int run(const RunArgs& args) {
     // After the stream pager (mips.h).
     if (const auto e = mips::install(hash, base, mips::rust_layer()); !e) return failed(e.error());
     title_hooks::streamed_final(hash, base);
-    // The world map's mouse and the direct camera (the release also places
-    // larp-hle vehicle.rs's seat and weapon reads here: not ported).
+    // The world map's mouse, the direct camera, and the vehicle/weapon reads.
     hle::mapmouse::install(base);
     hle::mousehook::install(base);
+    hle::vehicle::install(hash, base);
     title_hooks::render_phases(hash, base);
     title_hooks::render_phases_create(hash, base);
     title_hooks::reflex(hash, base);

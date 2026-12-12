@@ -122,7 +122,8 @@ if(NOT NEO_RELEASE)
 endif()
 
 larp_library(larp_pe
-  src/pe/image.cpp)
+  src/pe/image.cpp
+  src/pe/implib.cpp)
 target_link_libraries(larp_pe PUBLIC larp_core)
 
 larp_library(larp_game
@@ -132,6 +133,7 @@ larp_library(larp_game
   src/game/subrender.cpp
   src/game/settings.cpp
   src/game/prompts.cpp
+  src/game/prompts_playstation.cpp
   $<$<PLATFORM_ID:Windows>:src/game/prompts_font_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/game/prompts_hook_win.cpp>
   src/game/debug.cpp)
@@ -163,6 +165,7 @@ larp_library(larp_loader
   $<$<PLATFORM_ID:Windows>:src/loader/replay_thunk.asm>
   $<$<PLATFORM_ID:Windows>:src/loader/tls_watch_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/loader/console_insn_win.cpp>
+  src/loader/ps5_rumble.cpp
   $<$<PLATFORM_ID:Windows>:src/loader/vehicle_notch_win.cpp>)
 target_link_libraries(larp_loader PUBLIC larp_pe PRIVATE Zydis $<$<PLATFORM_ID:Windows>:ntdll>)
 
@@ -454,7 +457,7 @@ larp_library(larp_shader
   src/shader/emit/pairs.cpp
   src/shader/emit/container.cpp
   src/shader/emit/validator_win.cpp)
-target_link_libraries(larp_shader PUBLIC larp_core larp_formats)
+target_link_libraries(larp_shader PUBLIC larp_core larp_formats $<$<PLATFORM_ID:Windows>:d3d12 dxgi>)
 # larp-shader emit/wave.rs, counted.rs and threading.rs.
 target_sources(larp_shader PRIVATE src/shader/emit/wave.cpp src/shader/emit/counted.cpp src/shader/emit/threading.cpp)
 # larp-shader emit/by_hash.rs with its tables, emit/sites.rs (the table and the synthetic instructions) and the
@@ -497,7 +500,7 @@ target_sources(larp_shader PRIVATE ${CMAKE_BINARY_DIR}/gen/shader_sources.cpp)
 # Rust's order), and the driver of emit/mod.rs (translate.cpp).
 target_sources(larp_shader PRIVATE src/shader/io.cpp src/shader/emit/shader.cpp src/shader/emit/opt.cpp
   src/shader/emit/made.cpp src/shader/emit/alike.cpp src/shader/emit/own_bits.cpp src/shader/emit/rect.cpp
-  src/shader/emit/host_stubs.cpp src/shader/emit/translate.cpp
+  src/shader/emit/host_stubs.cpp $<$<PLATFORM_ID:Windows>:src/shader/emit/host_win.cpp> src/shader/emit/translate.cpp
   src/shader/emit/lower_free_a.cpp src/shader/emit/lower_free_b.cpp src/shader/emit/lower_free_c.cpp
   src/shader/emit/lower_run_a.cpp src/shader/emit/lower_run_b.cpp src/shader/emit/lower_run_c.cpp
   src/shader/emit/lower_values_a.cpp src/shader/emit/lower_values_b.cpp
@@ -526,12 +529,16 @@ larp_library(larp_hle
   src/hle/modules/gameinput/script.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/modules/dstorage_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/modules/dstorage/store_win.cpp>
+  src/hle/modules/dstorage/stats.cpp
   src/hle/modules/gameinput/stats.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/modules/gameinput/mouse_win.cpp>
   src/hle/modules/gameinput/controls.cpp
+  src/hle/modules/gameinput/playstation.cpp
   src/hle/modules/gameinput/bound_keys.cpp
+  src/hle/modules/gameinput/touchpad.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/mapmouse_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/mousehook_win.cpp>
+  $<$<PLATFORM_ID:Windows>:src/hle/vehicle_win.cpp>
   src/hle/inputnames.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/modules/media_win.cpp>
   src/hle/rainrange.cpp
@@ -559,6 +566,8 @@ larp_library(larp_hle
   $<$<PLATFORM_ID:Windows>:src/hle/modules/d3d12x_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/modules/xg_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/modules/apu_win.cpp>
+  src/hle/modules/bink.cpp
+  $<$<PLATFORM_ID:Windows>:src/hle/spatial_fallback_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/settings_win.cpp>
 )
 target_link_libraries(larp_hle PUBLIC larp_loader larp_pe larp_core larp_game larp_formats)
@@ -567,7 +576,7 @@ target_link_libraries(larp_hle PUBLIC larp_loader larp_pe larp_core larp_game la
 # one place the GPU layer behind the runtime is chosen.
 if(WIN32)
   add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/run.cpp apps/larp/gpu.cpp)
-  target_link_libraries(larp PRIVATE larp_hle larp_gpu larp_loader larp_game larp_core)
+  target_link_libraries(larp PRIVATE larp_hle larp_gpu larp_shader larp_loader larp_game larp_core)
   # The title hooks of hooks.rs, pieces.rs and copyback.rs (apps/larp/hooks.h).
   target_sources(larp PRIVATE apps/larp/hooks.cpp apps/larp/pieces.cpp apps/larp/copyback.cpp)
   # The Opus decoder, the layer's options, the upscaler's and the ray-tracing builder's import hooks.
@@ -585,6 +594,14 @@ if(WIN32)
   target_sources(larp PRIVATE apps/larp/start.cpp)
   # `larp nv-profile` (nvprofile.rs).
   target_sources(larp PRIVATE apps/larp/nvprofile.cpp)
+  # `larp census` (census.rs).
+  target_sources(larp PRIVATE apps/larp/census.cpp)
+  # `larp lib-exports` (inspect.rs).
+  target_sources(larp PRIVATE apps/larp/lib_exports.cpp)
+  # `larp shader-info` (shader.rs).
+  target_sources(larp PRIVATE apps/larp/shader_info.cpp)
+  # Startup RAM speed advisor (advisor.rs).
+  target_sources(larp PRIVATE apps/larp/advisor.cpp)
   # `larp zip-logs` (ziplogs.rs).
   target_sources(larp PRIVATE apps/larp/ziplogs.cpp)
   target_link_libraries(larp PRIVATE setupapi)
@@ -666,6 +683,7 @@ if(LARP_TESTS)
     tests/unit/loader/vehicle_notch_test.cpp
     tests/unit/pipeline/cache_test.cpp
     tests/unit/hle/hle1_test.cpp
+    tests/unit/hle/gameinput_playstation_test.cpp
     tests/unit/hle/hle2_test.cpp
     tests/unit/hle/hle3_test.cpp
     tests/unit/hle/hle4_test.cpp
@@ -677,7 +695,10 @@ if(LARP_TESTS)
     tests/unit/hle/hle8_test.cpp
     tests/unit/hle/xmem_release_test.cpp
     tests/unit/hle/dstorage_release_test.cpp
+    tests/unit/hle/dstorage_stats_test.cpp
     tests/unit/hle/hle9_test.cpp
+    tests/unit/hle/bink_test.cpp
+    $<$<PLATFORM_ID:Windows>:tests/unit/hle/spatial_fallback_test.cpp>
     tests/unit/hle/release_config_test.cpp
     tests/unit/hle/settings_menu_test.cpp
     tests/unit/hle/settings_share_test.cpp
@@ -710,14 +731,23 @@ if(LARP_TESTS)
     tests/unit/shader/structure_test.cpp
     tests/unit/shader/resource_test.cpp
     tests/unit/shader/emit_test.cpp
+    tests/unit/shader/emit_lower_test.cpp
+    tests/unit/shader/emit_alike_test.cpp
+    tests/unit/shader/emit_container_test.cpp
+    tests/unit/shader/emit_halves_test.cpp
+    tests/unit/shader/emit_opt_test.cpp
+    tests/unit/shader/emit_perm_test.cpp
     tests/unit/shader/emit_rcp_test.cpp
     tests/unit/pe/image_test.cpp
+    tests/unit/pe/implib_test.cpp
     tests/unit/formats/bcpack_test.cpp
     tests/unit/formats/xma_test.cpp
     tests/unit/formats/texture_test.cpp
+    tests/unit/formats/texture_layout_test.cpp
     tests/unit/formats/deflate_test.cpp
     tests/unit/formats/gfx_test.cpp
-    tests/unit/game/prompts_test.cpp)
+    tests/unit/game/prompts_test.cpp
+    tests/unit/game/prompts_playstation_test.cpp)
   target_include_directories(larp_unit PRIVATE tests/unit)
   target_compile_definitions(larp_unit PRIVATE LARP_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
   target_link_libraries(larp_unit PRIVATE larp_core larp_pe larp_formats larp_loader larp_game larp_pipeline larp_hle larp_gpu larp_shader Zydis)
@@ -863,6 +893,18 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/ziplogs_test.cpp apps/larp/ziplogs.cpp)
   # `larp nv-profile` on a driver of the test's own: none reaches nvapi64.dll.
   target_sources(larp_unit PRIVATE tests/unit/apps/nvprofile_test.cpp apps/larp/nvprofile.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/apps/census_test.cpp apps/larp/census.cpp)
+  target_sources(larp_unit PRIVATE apps/larp/lib_exports.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/apps/shader_info_test.cpp apps/larp/shader_info.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/apps/advisor_test.cpp apps/larp/advisor.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/hle/gameinput_touchpad_test.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/hle/vehicle_test.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/loader/ps5_rumble_test.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/hle/controls_writer_test.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/shader/emit_host_test.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/hle/sound_class_test.cpp)
+  # emit/buffer_tests.rs: typed buffer accesses, on the CPU and on the host GPU and WARP.
+  target_sources(larp_unit PRIVATE tests/unit/shader/emit_buffer_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/slotfree_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_test.cpp)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardzones_install_test.cpp)
